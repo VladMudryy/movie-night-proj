@@ -135,3 +135,21 @@ interface WatchedVars {
   movieId: string;
   watched: boolean;
 }
+
+export function useRemoveMember(listId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId }: { userId: string; self: boolean }) =>
+      apiFetch<void>(`/lists/${listId}/members/${userId}`, { method: 'DELETE' }),
+    onSuccess: (_data, { self }) => {
+      if (self) {
+        queryClient.removeQueries({ queryKey: listsKeys.detail(listId) });
+        return queryClient.invalidateQueries({ queryKey: listsKeys.all, exact: true });
+      }
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: listsKeys.detail(listId), exact: true }),
+        queryClient.invalidateQueries({ queryKey: listsKeys.all, exact: true }),
+      ]);
+    },
+  });
+}

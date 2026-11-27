@@ -1,5 +1,8 @@
 import CasinoIcon from '@mui/icons-material/CasinoOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutlineOutlined';
+import GroupIcon from '@mui/icons-material/GroupOutlined';
+import PersonAddIcon from '@mui/icons-material/PersonAddAlt1Outlined';
+import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import SearchIcon from '@mui/icons-material/Search';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -18,9 +21,12 @@ import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { MovieCard, MovieGrid } from '../../shared/ui/MovieCard';
 import { useNotify } from '../../shared/ui/useNotify';
+import { InviteDialog } from '../invitations/InviteDialog';
 import { MovieDetailsDialog } from '../movies/MovieDetailsDialog';
+import { AddToAnotherListDialog } from './AddToAnotherListDialog';
 import { useDeleteList, useList, useListEntries, useRemoveMovie } from './api';
 import { ListFiltersBar } from './ListFiltersBar';
+import { MembersDialog } from './MembersDialog';
 import {
   applyFilters,
   DEFAULT_FILTERS,
@@ -65,6 +71,8 @@ function ListView({ list }: { list: ListDetail }) {
   const removeMovie = useRemoveMovie(list.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toRemove, setToRemove] = useState<ListEntry | null>(null);
+  const [recommend, setRecommend] = useState<ListEntry | null>(null);
+  const [panel, setPanel] = useState<'members' | 'invite' | null>(null);
   const [dialog, setDialog] = useState<{ movieId: string; pick: boolean } | null>(null);
 
   const [params, setParams] = useSearchParams();
@@ -126,6 +134,18 @@ function ListView({ list }: { list: ListDetail }) {
           >
             Add movies
           </Button>
+          <Button variant="outlined" startIcon={<GroupIcon />} onClick={() => setPanel('members')}>
+            Members ({list.members.length})
+          </Button>
+          {list.role === 'OWNER' && (
+            <Button
+              variant="outlined"
+              startIcon={<PersonAddIcon />}
+              onClick={() => setPanel('invite')}
+            >
+              Invite
+            </Button>
+          )}
           {list.role === 'OWNER' && (
             <Button
               variant="outlined"
@@ -208,6 +228,14 @@ function ListView({ list }: { list: ListDetail }) {
                 <>
                   <WatchedToggle listId={list.id} entry={entry} />
                   <Button
+                    startIcon={<PlaylistAddIcon />}
+                    aria-label={`Add ${entry.movie.title} to another list`}
+                    aria-haspopup="dialog"
+                    onClick={() => setRecommend(entry)}
+                  >
+                    Add to another list
+                  </Button>
+                  <Button
                     color="error"
                     startIcon={<DeleteIcon />}
                     aria-label={`Remove ${entry.movie.title} from ${list.name}`}
@@ -220,6 +248,24 @@ function ListView({ list }: { list: ListDetail }) {
             />
           ))}
         </MovieGrid>
+      )}
+
+      <MembersDialog
+        open={panel === 'members'}
+        list={list}
+        meId={me.data?.id}
+        onClose={() => setPanel(null)}
+      />
+      {list.role === 'OWNER' && (
+        <InviteDialog open={panel === 'invite'} list={list} onClose={() => setPanel(null)} />
+      )}
+      {recommend && (
+        <AddToAnotherListDialog
+          key={recommend.movie.id}
+          movie={recommend.movie}
+          currentListId={list.id}
+          onClose={() => setRecommend(null)}
+        />
       )}
 
       <MovieDetailsDialog

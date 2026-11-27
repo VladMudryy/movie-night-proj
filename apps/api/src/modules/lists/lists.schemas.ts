@@ -16,3 +16,8 @@ export const movieParamsSchema = z.object({
 export const setWatchedSchema = z.strictObject({
   watched: z.boolean(),
 });
+
+export const memberParamsSchema = z.object({
+  listId: z.uuid(),
+  userId: z.uuid(),
+});

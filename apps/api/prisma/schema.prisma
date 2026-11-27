@@ -23,6 +23,7 @@ model User {
   memberships  ListMember[]
   addedMovies  ListMovie[]  @relation("AddedBy")
   watchedMarks ListMovie[]  @relation("WatchedBy")
+  invitations  ListInvitation[]
 
   @@map("users")
 }
@@ -33,8 +34,9 @@ model List {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  members ListMember[]
-  movies  ListMovie[]
+  members     ListMember[]
+  movies      ListMovie[]
+  invitations ListInvitation[]
 
   @@map("lists")
 }
@@ -112,4 +114,20 @@ model Session {
 
   @@index([expire], map: "IDX_session_expire")
   @@map("session")
+}
+
+model ListInvitation {
+  id          String    @id @default(uuid()) @db.Uuid
+  listId      String    @map("list_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.Char(64)
+  createdById String?   @map("created_by_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  list      List  @relation(fields: [listId], references: [id], onDelete: Cascade)
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([listId])
+  @@map("list_invitations")
 }

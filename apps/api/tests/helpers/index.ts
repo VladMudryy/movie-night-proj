@@ -8,7 +8,7 @@ export const ORIGIN = 'http://localhost:3000';
 export async function resetDb(): Promise<void> {
   assertSafeTestDatabaseUrl(process.env.DATABASE_URL); // defence in depth before TRUNCATE
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "list_movies", "movies", "list_members", "lists", "users", "session" CASCADE',
+    'TRUNCATE TABLE "list_invitations", "list_movies", "movies", "list_members", "lists", "users", "session" CASCADE',
   );
 }
 

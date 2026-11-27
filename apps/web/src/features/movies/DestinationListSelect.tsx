@@ -5,16 +5,24 @@ interface Props {
   lists: ListSummary[];
   value: string;
   onChange: (listId: string) => void;
+  label?: string;
+  helperText?: string;
 }
 
-export function DestinationListSelect({ lists, value, onChange }: Props) {
+export function DestinationListSelect({
+  lists,
+  value,
+  onChange,
+  label = 'Add movies to',
+  helperText = 'Choose a list, then press “Add to …” on a movie.',
+}: Props) {
   return (
     <TextField
       select
-      label="Add movies to"
+      label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      helperText="Choose a list, then press “Add to …” on a movie."
+      helperText={helperText}
       sx={{ minWidth: { sm: 320 } }}
       slotProps={{ select: { native: true } }}
     >

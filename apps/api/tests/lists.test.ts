@@ -56,6 +56,7 @@ describe('list management', () => {
       name: 'My watchlist',
       role: 'OWNER',
       members: [{ userId: user.id, displayName: user.displayName, role: 'OWNER' }],
+      activeInvitation: null,
     });
   });
 
@@ -257,6 +258,71 @@ describe('watched status', () => {
   });
 });
 
+describe('members', () => {
+  async function shared() {
+    const owner = await registeredClient(app);
+    const member = await registeredClient(app);
+    const other = await registeredClient(app);
+    const listId = await firstListId(owner.user.id);
+    await addMember(listId, member.user.id);
+    await addMember(listId, other.user.id);
+    return { owner, member, other, listId };
+  }
+
+  it('a member can leave; their movies stay, attributed to them', async () => {
+    const { owner, member, listId } = await shared();
+    await member.agent
+      .post(`/api/lists/${listId}/movies`)
+      .send({ tmdbId: interstellar.tmdbId })
+      .expect(201);
+
+    await member.agent.delete(`/api/lists/${listId}/members/${member.user.id}`).expect(204);
+
+    await member.agent.get(`/api/lists/${listId}`).expect(404);
+    const lists = await member.agent.get('/api/lists').expect(200);
+    expect(lists.body.map((l: { id: string }) => l.id)).not.toContain(listId);
+    const entries = await owner.agent.get(`/api/lists/${listId}/movies`).expect(200);
+    expect(entries.body[0].addedBy).toEqual({
+      id: member.user.id,
+      displayName: member.user.displayName,
+    });
+  });
+
+  it('the owner cannot leave', async () => {
+    const { owner, listId } = await shared();
+    const res = await owner.agent
+      .delete(`/api/lists/${listId}/members/${owner.user.id}`)
+      .expect(403);
+    expect(res.body.error.code).toBe('OWNER_CANNOT_LEAVE');
+  });
+
+  it('the owner can remove a member, who then loses access', async () => {
+    const { owner, member, listId } = await shared();
+    await owner.agent.delete(`/api/lists/${listId}/members/${member.user.id}`).expect(204);
+    await member.agent.get(`/api/lists/${listId}`).expect(404);
+    const detail = await owner.agent.get(`/api/lists/${listId}`).expect(200);
+    expect(detail.body.members).toHaveLength(2);
+  });
+
+  it('members cannot remove others or the owner', async () => {
+    const { owner, member, other, listId } = await shared();
+    for (const target of [other.user.id, owner.user.id]) {
+      const res = await member.agent.delete(`/api/lists/${listId}/members/${target}`).expect(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+    }
+    expect(await prisma.listMember.count({ where: { listId } })).toBe(3);
+  });
+
+  it('unknown or malformed members return 404', async () => {
+    const { owner, listId } = await shared();
+    const stranger = await registeredClient(app);
+    for (const id of [stranger.user.id, randomUUID(), 'nope']) {
+      const res = await owner.agent.delete(`/api/lists/${listId}/members/${id}`).expect(404);
+      expect(res.body.error.code).toBe('MEMBER_NOT_FOUND');
+    }
+  });
+});
+
 describe('authorization matrix', () => {
   async function setup() {
     const owner = await registeredClient(app);
@@ -307,6 +373,9 @@ describe('authorization matrix', () => {
       a.post(`/api/lists/${listId}/movies`).send({ tmdbId: arrival.tmdbId }),
       a.patch(`/api/lists/${listId}/movies/${movieId}`).send({ watched: true }),
       a.delete(`/api/lists/${listId}/movies/${movieId}`),
+      a.delete(`/api/lists/${listId}/members/${outsider.user.id}`),
+      a.post(`/api/lists/${listId}/invitations`),
+      a.delete(`/api/lists/${listId}/invitations`),
     ]);
     for (const res of responses) {
       expect(res.status).toBe(404);

@@ -1,15 +1,24 @@
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, type Options } from 'express-rate-limit';
 import { env } from '../config/env.js';
+import { currentUserId } from './requireAuth.js';
+
+const base = (message: string): Partial<Options> => ({
+  windowMs: 15 * 60 * 1000,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({ error: { code: 'TOO_MANY_REQUESTS', message } });
+  },
+});
 
 export const createAuthRateLimiter = (limit = env.AUTH_RATE_LIMIT_MAX) =>
+  rateLimit({ ...base('Too many attempts. Try again later.'), limit });
+
+export const DEFAULT_INVITE_RATE_LIMIT = 20;
+
+export const createInviteRateLimiter = (limit = DEFAULT_INVITE_RATE_LIMIT) =>
   rateLimit({
-    windowMs: 15 * 60 * 1000,
+    ...base('Too many invite links created. Try again later.'),
     limit,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler: (_req, res) => {
-      res.status(429).json({
-        error: { code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Try again later.' },
-      });
-    },
+    keyGenerator: (req) => currentUserId(req),
   });

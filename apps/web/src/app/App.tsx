@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { GuestOnly, RequireAuth } from '../features/auth/RouteGuards';
+import { InvitePage } from '../features/invitations/InvitePage';
 import { HomeRedirect } from '../features/lists/HomeRedirect';
 import { ListPage } from '../features/lists/ListPage';
 import { SearchPage } from '../features/movies/SearchPage';
@@ -30,6 +31,7 @@ export function App() {
                   <Route index element={<HomeRedirect />} />
                   <Route path="/lists/:listId" element={<ListPage />} />
                   <Route path="/search" element={<SearchPage />} />
+                  <Route path="/invite/:token" element={<InvitePage />} />
                 </Route>
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

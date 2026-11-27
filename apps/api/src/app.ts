@@ -2,20 +2,25 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
+import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { logger } from './lib/logger.js';
+import { redactInviteTokens } from './lib/redact.js';
 import { createSessionMiddleware } from './lib/session.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { originCheck } from './middleware/originCheck.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
-import { listsRouter } from './modules/lists/lists.routes.js';
+import { invitationsRouter } from './modules/invitations/invitations.routes.js';
+import { createListsRouter } from './modules/lists/lists.routes.js';
 import { moviesRouter } from './modules/movies/movies.routes.js';
 
 const WEB_DIST = path.resolve(import.meta.dirname, '../../web/dist');
 
 export interface AppOptions {
   authRateLimit?: number;
+  inviteRateLimit?: number;
+  logger?: Logger;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -37,13 +42,13 @@ export function createApp(options: AppOptions = {}) {
   );
   app.use(
     pinoHttp({
-      logger,
+      logger: options.logger ?? logger,
       autoLogging: { ignore: (req) => req.url === '/api/health' },
       serializers: {
         req: (req: { id: unknown; method: string; url: string }) => ({
           id: req.id,
           method: req.method,
-          url: req.url.replace(/\/invitations\/[^/?]+/, '/invitations/[token]'),
+          url: redactInviteTokens(req.url),
         }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
       },
@@ -56,7 +61,8 @@ export function createApp(options: AppOptions = {}) {
   api.use(originCheck);
   api.use(createSessionMiddleware());
   api.use('/auth', createAuthRouter(options));
-  api.use('/lists', listsRouter);
+  api.use('/lists', createListsRouter(options));
+  api.use('/invitations', invitationsRouter);
   api.use('/movies', moviesRouter);
   api.use(notFoundHandler);
   app.use('/api', api);

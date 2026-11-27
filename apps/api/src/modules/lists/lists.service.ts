@@ -1,6 +1,13 @@
 import type { ListRole } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/db.js';
-import { AppError, isRecordNotFound, isUniqueViolation, notFound } from '../../lib/errors.js';
+import {
+  AppError,
+  forbidden,
+  isRecordNotFound,
+  isUniqueViolation,
+  notFound,
+} from '../../lib/errors.js';
+import { lockMembership } from '../../middleware/requireListRole.js';
 import { ensureMovie, toMovieDto, type MovieDto } from '../movies/movies.service.js';
 
 export interface ListSummary {
@@ -16,6 +23,7 @@ export interface ListDetail {
   name: string;
   role: ListRole;
   members: { userId: string; displayName: string; role: ListRole }[];
+  activeInvitation?: { expiresAt: Date; createdAt: Date } | null;
 }
 
 export interface ListEntryDto {
@@ -71,7 +79,7 @@ export async function getListDetail(listId: string, role: ListRole): Promise<Lis
       },
     },
   });
-  return {
+  const detail: ListDetail = {
     id: list.id,
     name: list.name,
     role,
@@ -81,6 +89,13 @@ export async function getListDetail(listId: string, role: ListRole): Promise<Lis
       role: m.role,
     })),
   };
+  if (role === 'OWNER') {
+    detail.activeInvitation = await prisma.listInvitation.findFirst({
+      where: { listId, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { expiresAt: true, createdAt: true },
+    });
+  }
+  return detail;
 }
 
 export async function deleteList(listId: string): Promise<void> {
@@ -109,9 +124,12 @@ export async function addMovie(
 
   const movie = await ensureMovie(tmdbId);
   try {
-    const row = await prisma.listMovie.create({
-      data: { listId, movieId: movie.id, addedById: userId },
-      include: entryInclude,
+    const row = await prisma.$transaction(async (tx) => {
+      await lockMembership(tx, listId, userId);
+      return tx.listMovie.create({
+        data: { listId, movieId: movie.id, addedById: userId },
+        include: entryInclude,
+      });
     });
     return toEntryDto(row);
   } catch (err) {
@@ -127,12 +145,15 @@ export async function setWatched(
   watched: boolean,
 ): Promise<ListEntryDto> {
   try {
-    const row = await prisma.listMovie.update({
-      where: { listId_movieId: { listId, movieId } },
-      data: watched
-        ? { watched: true, watchedAt: new Date(), watchedById: userId }
-        : { watched: false, watchedAt: null, watchedById: null },
-      include: entryInclude,
+    const row = await prisma.$transaction(async (tx) => {
+      await lockMembership(tx, listId, userId);
+      return tx.listMovie.update({
+        where: { listId_movieId: { listId, movieId } },
+        data: watched
+          ? { watched: true, watchedAt: new Date(), watchedById: userId }
+          : { watched: false, watchedAt: null, watchedById: null },
+        include: entryInclude,
+      });
     });
     return toEntryDto(row);
   } catch (err) {
@@ -141,9 +162,33 @@ export async function setWatched(
   }
 }
 
-export async function removeMovie(listId: string, movieId: string): Promise<void> {
-  const { count } = await prisma.listMovie.deleteMany({ where: { listId, movieId } });
+export async function removeMovie(listId: string, userId: string, movieId: string): Promise<void> {
+  const { count } = await prisma.$transaction(async (tx) => {
+    await lockMembership(tx, listId, userId);
+    return tx.listMovie.deleteMany({ where: { listId, movieId } });
+  });
   if (count === 0) throw movieNotInList();
+}
+
+export async function removeMember(
+  listId: string,
+  actor: { userId: string; role: ListRole },
+  targetUserId: string,
+): Promise<void> {
+  const leaving = actor.userId === targetUserId;
+  if (leaving && actor.role === 'OWNER') {
+    throw new AppError(
+      403,
+      'OWNER_CANNOT_LEAVE',
+      'The owner cannot leave the list. Delete the list instead.',
+    );
+  }
+  if (!leaving && actor.role !== 'OWNER') throw forbidden('Only the list owner can remove members');
+
+  const { count } = await prisma.listMember.deleteMany({
+    where: { listId, userId: targetUserId, role: 'MEMBER' },
+  });
+  if (count === 0) throw notFound('This person is not a member of the list', 'MEMBER_NOT_FOUND');
 }
 
 function toEntryDto(row: {

@@ -8,9 +8,10 @@ import { useAddMovie } from '../lists/api';
 interface Props {
   movie: Pick<MovieSummary, 'tmdbId' | 'title'>;
   list: Pick<ListSummary, 'id' | 'name'>;
+  onAdded?: () => void;
 }
 
-export function AddToListButton({ movie, list }: Props) {
+export function AddToListButton({ movie, list, onAdded }: Props) {
   const addMovie = useAddMovie();
   const notify = useNotify();
 
@@ -18,7 +19,10 @@ export function AddToListButton({ movie, list }: Props) {
     addMovie.mutate(
       { listId: list.id, tmdbId: movie.tmdbId },
       {
-        onSuccess: () => notify(`Added “${movie.title}” to ${list.name}`),
+        onSuccess: () => {
+          notify(`Added “${movie.title}” to ${list.name}`);
+          onAdded?.();
+        },
         onError: (err) =>
           err instanceof ApiError && err.code === 'ALREADY_IN_LIST'
             ? notify(`“${movie.title}” is already in ${list.name}`, 'info')

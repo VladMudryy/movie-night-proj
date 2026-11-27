@@ -1,12 +1,12 @@
 import type { Request, RequestHandler } from 'express';
 import { z } from 'zod';
-import type { ListRole } from '../generated/prisma/client.js';
+import type { ListRole, Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../lib/db.js';
 import { forbidden, notFound } from '../lib/errors.js';
 import { currentUserId } from './requireAuth.js';
 
 const listIdSchema = z.uuid();
-const listNotFound = () => notFound('List not found', 'LIST_NOT_FOUND');
+export const listNotFound = () => notFound('List not found', 'LIST_NOT_FOUND');
 
 export function requireListRole(required: ListRole): RequestHandler {
   return async (req, _res, next) => {
@@ -31,4 +31,18 @@ export function requireListRole(required: ListRole): RequestHandler {
 export function getMembership(req: Request) {
   if (!req.membership) throw new Error('requireListRole must run before this handler');
   return req.membership;
+}
+
+export async function lockMembership(
+  tx: Prisma.TransactionClient,
+  listId: string,
+  userId: string,
+): Promise<ListRole> {
+  const rows = await tx.$queryRaw<{ role: ListRole }[]>`
+    SELECT role::text AS role FROM list_members
+    WHERE list_id = ${listId}::uuid AND user_id = ${userId}::uuid
+    FOR SHARE`;
+  const row = rows[0];
+  if (!row) throw listNotFound();
+  return row.role;
 }

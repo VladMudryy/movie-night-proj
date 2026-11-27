@@ -19,6 +19,7 @@ export interface ListDetail {
   name: string;
   role: ListRole;
   members: { userId: string; displayName: string; role: ListRole }[];
+  activeInvitation?: { expiresAt: string; createdAt: string } | null;
 }
 
 export interface MovieSummary {
@@ -61,4 +62,18 @@ export interface Review {
   updatedAt: string | null;
   content: string;
   url: string | null;
+}
+
+export interface CreatedInvitation {
+  url: string;
+  expiresAt: string;
+}
+
+export interface InvitationPreview {
+  listId: string;
+  listName: string;
+  ownerName: string | null;
+  memberCount: number;
+  alreadyMember: boolean;
+  expiresAt: string;
 }

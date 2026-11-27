@@ -6,6 +6,7 @@ import { notFound } from '../../lib/errors.js';
 import {
   addMovieSchema,
   listNameSchema,
+  memberParamsSchema,
   movieParamsSchema,
   setWatchedSchema,
 } from './lists.schemas.js';
@@ -54,6 +55,16 @@ export const setWatched: RequestHandler = async (req, res) => {
 };
 
 export const removeMovie: RequestHandler = async (req, res) => {
-  await listsService.removeMovie(getMembership(req).listId, movieIdParam(req));
+  const { listId, userId } = getMembership(req);
+  await listsService.removeMovie(listId, userId, movieIdParam(req));
+  res.status(204).end();
+};
+
+export const removeMember: RequestHandler = async (req, res) => {
+  const { listId, userId, role } = getMembership(req);
+  const parsed = memberParamsSchema.safeParse(req.params);
+  if (!parsed.success)
+    throw notFound('This person is not a member of the list', 'MEMBER_NOT_FOUND');
+  await listsService.removeMember(listId, { userId, role }, parsed.data.userId);
   res.status(204).end();
 };
