@@ -10,12 +10,14 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError } from '../../shared/api/http';
+import type { MovieSummary } from '../../shared/api/types';
 import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
 import { MovieCard, MovieGrid } from '../../shared/ui/MovieCard';
 import { useLists } from '../lists/api';
 import { AddToListButton } from './AddToListButton';
 import { DestinationListSelect } from './DestinationListSelect';
+import { MovieDetailsDialog } from './MovieDetailsDialog';
 import { MIN_QUERY_LENGTH, useMovieSearch } from './api';
 
 export function SearchPage() {
@@ -37,6 +39,7 @@ export function SearchPage() {
     );
   const urlQuery = params.get('q') ?? '';
   const [input, setInput] = useState(urlQuery);
+  const [selected, setSelected] = useState<MovieSummary | null>(null);
   const query = useDebouncedValue(input.trim(), 300);
 
   // Two-way sync between the text field and ?q=. `lastSyncedQuery` tells our own URL
@@ -145,6 +148,7 @@ export function SearchPage() {
             <MovieCard
               key={movie.tmdbId}
               movie={movie}
+              onOpenDetails={() => setSelected(movie)}
               actions={destination && <AddToListButton movie={movie} list={destination} />}
             />
           ))}
@@ -163,6 +167,12 @@ export function SearchPage() {
           </Button>
         </Box>
       )}
+
+      <MovieDetailsDialog
+        movie={selected}
+        onClose={() => setSelected(null)}
+        actions={selected && destination && <AddToListButton movie={selected} list={destination} />}
+      />
     </>
   );
 }

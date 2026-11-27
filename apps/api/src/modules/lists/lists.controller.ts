@@ -3,7 +3,12 @@ import { currentUserId } from '../../middleware/requireAuth.js';
 import { getMembership } from '../../middleware/requireListRole.js';
 import { parseBody } from '../../middleware/validate.js';
 import { notFound } from '../../lib/errors.js';
-import { addMovieSchema, listNameSchema, movieParamsSchema } from './lists.schemas.js';
+import {
+  addMovieSchema,
+  listNameSchema,
+  movieParamsSchema,
+  setWatchedSchema,
+} from './lists.schemas.js';
 import * as listsService from './lists.service.js';
 
 export const getMyLists: RequestHandler = async (req, res) => {
@@ -35,9 +40,21 @@ export const addMovie: RequestHandler = async (req, res) => {
   res.status(201).json(await listsService.addMovie(listId, userId, tmdbId));
 };
 
-export const removeMovie: RequestHandler = async (req, res) => {
+/** A malformed movie id is just a movie that is not in the list. */
+function movieIdParam(req: Parameters<RequestHandler>[0]): string {
   const parsed = movieParamsSchema.safeParse(req.params);
   if (!parsed.success) throw notFound('This movie is not in the list', 'MOVIE_NOT_IN_LIST');
-  await listsService.removeMovie(getMembership(req).listId, parsed.data.movieId);
+  return parsed.data.movieId;
+}
+
+export const setWatched: RequestHandler = async (req, res) => {
+  const { listId, userId } = getMembership(req);
+  const movieId = movieIdParam(req);
+  const { watched } = parseBody(setWatchedSchema, req);
+  res.json(await listsService.setWatched(listId, movieId, userId, watched));
+};
+
+export const removeMovie: RequestHandler = async (req, res) => {
+  await listsService.removeMovie(getMembership(req).listId, movieIdParam(req));
   res.status(204).end();
 };

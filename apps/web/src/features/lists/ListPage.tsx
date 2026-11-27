@@ -1,3 +1,4 @@
+import CasinoIcon from '@mui/icons-material/CasinoOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import Alert from '@mui/material/Alert';
@@ -9,7 +10,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
-import { Link as RouterLink, useNavigate, useParams } from 'react-router';
+import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMe } from '../auth/api';
 import { ApiError } from '../../shared/api/http';
 import type { ListDetail, ListEntry } from '../../shared/api/types';
@@ -17,7 +18,20 @@ import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { MovieCard, MovieGrid } from '../../shared/ui/MovieCard';
 import { useNotify } from '../../shared/ui/useNotify';
+import { MovieDetailsDialog } from '../movies/MovieDetailsDialog';
 import { useDeleteList, useList, useListEntries, useRemoveMovie } from './api';
+import { ListFiltersBar } from './ListFiltersBar';
+import {
+  applyFilters,
+  DEFAULT_FILTERS,
+  filterOptions,
+  parseFilters,
+  writeFilters,
+  type ListFilters,
+} from './listFilters';
+import { WatchedToggle } from './WatchedToggle';
+
+const shortDate = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
 
 export function ListPage() {
   const { listId = '' } = useParams();
@@ -51,6 +65,38 @@ function ListView({ list }: { list: ListDetail }) {
   const removeMovie = useRemoveMovie(list.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toRemove, setToRemove] = useState<ListEntry | null>(null);
+  // Details dialog: opened from a card title, or by "Pick for me" (pick = true).
+  const [dialog, setDialog] = useState<{ movieId: string; pick: boolean } | null>(null);
+
+  const [params, setParams] = useSearchParams();
+  const filters = parseFilters(params);
+  const setFilters = (next: ListFilters) =>
+    setParams((prev) => writeFilters(prev, next), { replace: true });
+  const all = entries.data ?? [];
+  const visible = applyFilters(all, filters);
+  // Looked up from the query cache, so the dialog reflects watched toggles immediately.
+  const dialogEntry = dialog ? all.find((e) => e.movie.id === dialog.movieId) : undefined;
+
+  /** Random pick from what is currently shown (filters applied); avoids repeating the current pick. */
+  const pickCandidates = visible.filter((e) => e.movie.id !== dialog?.movieId);
+  const pick = () => {
+    const pool = pickCandidates.length > 0 ? pickCandidates : visible;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    if (chosen) setDialog({ movieId: chosen.movie.id, pick: true });
+  };
+
+  const addedBy = (entry: ListEntry) =>
+    entry.addedBy?.id === me.data?.id ? 'you' : (entry.addedBy?.displayName ?? 'a former member');
+  const watchedLine = (entry: ListEntry) => {
+    if (!entry.watched) return null;
+    const who = entry.watchedBy
+      ? entry.watchedBy.id === me.data?.id
+        ? 'you'
+        : entry.watchedBy.displayName
+      : null;
+    const when = entry.watchedAt ? shortDate.format(new Date(entry.watchedAt)) : null;
+    return ['Watched', who && `by ${who}`, when && `on ${when}`].filter(Boolean).join(' ');
+  };
 
   const others = list.members.filter((m) => m.userId !== me.data?.id);
   const sharing =
@@ -121,33 +167,93 @@ function ListView({ list }: { list: ListDetail }) {
         </Paper>
       )}
       {entries.isSuccess && entries.data.length > 0 && (
+        <ListFiltersBar
+          filters={filters}
+          options={filterOptions(all)}
+          visibleCount={visible.length}
+          totalCount={all.length}
+          onChange={setFilters}
+          onPick={pick}
+        />
+      )}
+      {entries.isSuccess && entries.data.length > 0 && visible.length === 0 && (
+        <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
+          <Typography variant="h6" component="h2" gutterBottom>
+            No movies match these filters
+          </Typography>
+          <Button
+            variant="contained"
+            onClick={() => setFilters({ ...DEFAULT_FILTERS, sort: filters.sort })}
+          >
+            Clear filters
+          </Button>
+        </Paper>
+      )}
+      {visible.length > 0 && (
         <MovieGrid label={`Movies in ${list.name}`}>
-          {entries.data.map((entry) => (
+          {visible.map((entry) => (
             <MovieCard
               key={entry.movie.id}
               movie={entry.movie}
+              onOpenDetails={() => setDialog({ movieId: entry.movie.id, pick: false })}
               meta={
-                <Typography variant="body2" color="text.secondary">
-                  Added by{' '}
-                  {entry.addedBy?.id === me.data?.id
-                    ? 'you'
-                    : (entry.addedBy?.displayName ?? 'a former member')}
-                </Typography>
+                <Stack spacing={0.5}>
+                  <Typography variant="body2" color="text.secondary">
+                    Added by {addedBy(entry)}
+                  </Typography>
+                  {entry.watched && (
+                    <Typography variant="body2" sx={{ color: 'success.dark', fontWeight: 600 }}>
+                      {watchedLine(entry)}
+                    </Typography>
+                  )}
+                </Stack>
               }
               actions={
-                <Button
-                  color="error"
-                  startIcon={<DeleteIcon />}
-                  aria-label={`Remove ${entry.movie.title} from ${list.name}`}
-                  onClick={() => setToRemove(entry)}
-                >
-                  Remove
-                </Button>
+                <>
+                  <WatchedToggle listId={list.id} entry={entry} />
+                  <Button
+                    color="error"
+                    startIcon={<DeleteIcon />}
+                    aria-label={`Remove ${entry.movie.title} from ${list.name}`}
+                    onClick={() => setToRemove(entry)}
+                  >
+                    Remove
+                  </Button>
+                </>
               }
             />
           ))}
         </MovieGrid>
       )}
+
+      <MovieDetailsDialog
+        movie={dialogEntry?.movie ?? null}
+        eyebrow={dialog?.pick ? 'Tonight’s pick' : undefined}
+        onClose={() => setDialog(null)}
+        actions={
+          dialogEntry && (
+            <>
+              {dialog?.pick && (
+                <Button
+                  startIcon={<CasinoIcon />}
+                  disabled={pickCandidates.length === 0}
+                  onClick={pick}
+                >
+                  Pick again
+                </Button>
+              )}
+              <WatchedToggle listId={list.id} entry={dialogEntry} />
+            </>
+          )
+        }
+      >
+        {dialogEntry && (
+          <Typography color="text.secondary">
+            Added by {addedBy(dialogEntry)} to {list.name}
+            {dialogEntry.watched ? ` · ${watchedLine(dialogEntry)}` : ''}
+          </Typography>
+        )}
+      </MovieDetailsDialog>
 
       <ConfirmDialog
         open={toRemove !== null}

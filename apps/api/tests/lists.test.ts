@@ -186,6 +186,77 @@ describe('list movies', () => {
   });
 });
 
+describe('watched status', () => {
+  async function listWithMovie() {
+    const ctx = await registeredClient(app);
+    const listId = await firstListId(ctx.user.id);
+    const res = await ctx.agent
+      .post(`/api/lists/${listId}/movies`)
+      .send({ tmdbId: interstellar.tmdbId })
+      .expect(201);
+    return { ...ctx, listId, movieId: res.body.movie.id as string };
+  }
+
+  it('marks a movie watched (who and when) and unwatched again', async () => {
+    const { agent, user, listId, movieId } = await listWithMovie();
+
+    const marked = await agent
+      .patch(`/api/lists/${listId}/movies/${movieId}`)
+      .send({ watched: true })
+      .expect(200);
+    expect(marked.body).toMatchObject({
+      watched: true,
+      watchedBy: { id: user.id, displayName: user.displayName },
+      movie: { id: movieId, title: interstellar.title },
+    });
+    expect(Date.parse(marked.body.watchedAt)).not.toBeNaN();
+
+    const unmarked = await agent
+      .patch(`/api/lists/${listId}/movies/${movieId}`)
+      .send({ watched: false })
+      .expect(200);
+    expect(unmarked.body).toMatchObject({ watched: false, watchedAt: null, watchedBy: null });
+
+    const entries = await agent.get(`/api/lists/${listId}/movies`).expect(200);
+    expect(entries.body[0]).toMatchObject({ watched: false, watchedBy: null });
+  });
+
+  it('is independent per list for the same movie', async () => {
+    const { agent, listId, movieId } = await listWithMovie();
+    const other = await agent.post('/api/lists').send({ name: 'With friends' }).expect(201);
+    await agent
+      .post(`/api/lists/${other.body.id}/movies`)
+      .send({ tmdbId: interstellar.tmdbId })
+      .expect(201);
+
+    await agent.patch(`/api/lists/${listId}/movies/${movieId}`).send({ watched: true }).expect(200);
+
+    const mine = await agent.get(`/api/lists/${listId}/movies`).expect(200);
+    const friends = await agent.get(`/api/lists/${other.body.id}/movies`).expect(200);
+    expect(mine.body[0].watched).toBe(true);
+    expect(friends.body[0].watched).toBe(false);
+  });
+
+  it.each([[{}], [{ watched: 'yes' }], [{ watched: true, watchedAt: '2020-01-01' }]])(
+    'rejects invalid body %j',
+    async (body) => {
+      const { agent, listId, movieId } = await listWithMovie();
+      await agent.patch(`/api/lists/${listId}/movies/${movieId}`).send(body).expect(400);
+    },
+  );
+
+  it('returns 404 for a movie that is not in the list', async () => {
+    const { agent, listId } = await listWithMovie();
+    for (const id of [randomUUID(), 'not-a-uuid']) {
+      const res = await agent
+        .patch(`/api/lists/${listId}/movies/${id}`)
+        .send({ watched: true })
+        .expect(404);
+      expect(res.body.error.code).toBe('MOVIE_NOT_IN_LIST');
+    }
+  });
+});
+
 describe('authorization matrix', () => {
   // owner, member, outsider × every list route
   async function setup() {
@@ -209,6 +280,10 @@ describe('authorization matrix', () => {
       .post(`/api/lists/${listId}/movies`)
       .send({ tmdbId: arrival.tmdbId })
       .expect(201);
+    await member.agent
+      .patch(`/api/lists/${listId}/movies/${movieId}`)
+      .send({ watched: true })
+      .expect(200);
     await member.agent.delete(`/api/lists/${listId}/movies/${movieId}`).expect(204);
 
     const res = await member.agent.delete(`/api/lists/${listId}`).expect(403);
@@ -231,6 +306,7 @@ describe('authorization matrix', () => {
       a.delete(`/api/lists/${listId}`),
       a.get(`/api/lists/${listId}/movies`),
       a.post(`/api/lists/${listId}/movies`).send({ tmdbId: arrival.tmdbId }),
+      a.patch(`/api/lists/${listId}/movies/${movieId}`).send({ watched: true }),
       a.delete(`/api/lists/${listId}/movies/${movieId}`),
     ]);
     for (const res of responses) {
@@ -238,6 +314,7 @@ describe('authorization matrix', () => {
       expect(res.body.error.code).toBe('LIST_NOT_FOUND');
     }
     expect(await prisma.listMovie.count()).toBe(1); // nothing changed
+    expect(await prisma.listMovie.count({ where: { watched: true } })).toBe(0);
     expect(await prisma.list.count()).toBe(3);
   });
 
@@ -247,11 +324,16 @@ describe('authorization matrix', () => {
     await owner.agent.get('/api/lists/not-a-uuid').expect(404);
   });
 
-  it('cannot remove a movie of another list through a list the caller does own (IDOR)', async () => {
+  it('cannot touch a movie of another list through a list the caller does own (IDOR)', async () => {
     const { outsider, movieId } = await setup();
     const outsiderListId = await firstListId(outsider.user.id);
+    await outsider.agent
+      .patch(`/api/lists/${outsiderListId}/movies/${movieId}`)
+      .send({ watched: true })
+      .expect(404);
     await outsider.agent.delete(`/api/lists/${outsiderListId}/movies/${movieId}`).expect(404);
     expect(await prisma.listMovie.count()).toBe(1);
+    expect(await prisma.listMovie.count({ where: { watched: true } })).toBe(0);
   });
 
   it('unauthenticated requests are rejected', async () => {

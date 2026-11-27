@@ -5,6 +5,7 @@ import Card from '@mui/material/Card';
 import CardActions from '@mui/material/CardActions';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
+import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { ElementType, ReactNode } from 'react';
@@ -42,9 +43,22 @@ interface Props {
   /** Extra details below the metadata (e.g. "Added by …"). */
   meta?: ReactNode;
   actions?: ReactNode;
+  /** Makes the title a button that opens the details dialog. */
+  onOpenDetails?: () => void;
 }
 
-export function MovieCard({ movie, headingComponent = 'h2', meta, actions }: Props) {
+export function MovieCard({ movie, headingComponent = 'h2', meta, actions, onOpenDetails }: Props) {
+  const title = (
+    <>
+      {movie.title}
+      {movie.releaseYear && (
+        <Typography component="span" color="text.secondary" sx={{ fontWeight: 400 }}>
+          {' '}
+          ({movie.releaseYear})
+        </Typography>
+      )}
+    </>
+  );
   return (
     <Card
       component="article"
@@ -73,12 +87,20 @@ export function MovieCard({ movie, headingComponent = 'h2', meta, actions }: Pro
           component={headingComponent}
           sx={{ lineHeight: 1.3, mb: 0.5, fontWeight: 700 }}
         >
-          {movie.title}
-          {movie.releaseYear && (
-            <Typography component="span" color="text.secondary" sx={{ fontWeight: 400 }}>
-              {' '}
-              ({movie.releaseYear})
-            </Typography>
+          {onOpenDetails ? (
+            // A real <button> inside the heading: keyboard and screen readers get "Title, button".
+            <Link
+              component="button"
+              color="inherit"
+              underline="always"
+              onClick={onOpenDetails}
+              aria-haspopup="dialog"
+              sx={{ font: 'inherit', textAlign: 'left', textUnderlineOffset: '0.2em' }}
+            >
+              {title}
+            </Link>
+          ) : (
+            title
           )}
         </Typography>
         <Rating movie={movie} />

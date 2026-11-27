@@ -77,3 +77,40 @@ export function useRemoveMovie(listId: string) {
       ]),
   });
 }
+
+/**
+ * Optimistic: the card flips immediately, the server response then replaces the entry.
+ * On error only the affected entry is reverted (a full snapshot rollback would also undo
+ * other toggles still in flight).
+ */
+export function useSetWatched(listId: string) {
+  const queryClient = useQueryClient();
+  const key = listsKeys.entries(listId);
+  const mutationKey = ['setWatched', listId];
+  const patchEntry = (movieId: string, patch: (e: ListEntry) => ListEntry) =>
+    queryClient.setQueryData<ListEntry[]>(key, (old) =>
+      old?.map((e) => (e.movie.id === movieId ? patch(e) : e)),
+    );
+
+  return useMutation({
+    mutationKey,
+    mutationFn: ({ movieId, watched }: { movieId: string; watched: boolean }) =>
+      apiFetch<ListEntry>(`/lists/${listId}/movies/${movieId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ watched }),
+      }),
+    onMutate: async ({ movieId, watched }) => {
+      await queryClient.cancelQueries({ queryKey: key }); // an in-flight refetch must not overwrite us
+      patchEntry(movieId, (e) => ({ ...e, watched }));
+    },
+    onSuccess: (entry) => patchEntry(entry.movie.id, () => entry),
+    onError: (_err, { movieId, watched }) =>
+      patchEntry(movieId, (e) => ({ ...e, watched: !watched })),
+    onSettled: () => {
+      // Refetch once the last concurrent toggle settles, to pick up other members' changes.
+      if (queryClient.isMutating({ mutationKey }) === 1) {
+        return queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
+  });
+}

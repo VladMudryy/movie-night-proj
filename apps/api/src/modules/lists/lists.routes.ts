@@ -15,4 +15,5 @@ listsRouter.delete('/:listId', requireListRole('OWNER'), lists.deleteList);
 
 listsRouter.get('/:listId/movies', requireListRole('MEMBER'), lists.getEntries);
 listsRouter.post('/:listId/movies', requireListRole('MEMBER'), lists.addMovie);
+listsRouter.patch('/:listId/movies/:movieId', requireListRole('MEMBER'), lists.setWatched);
 listsRouter.delete('/:listId/movies/:movieId', requireListRole('MEMBER'), lists.removeMovie);

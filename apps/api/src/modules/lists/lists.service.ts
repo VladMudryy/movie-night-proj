@@ -1,6 +1,6 @@
 import type { ListRole } from '../../generated/prisma/client.js';
 import { prisma } from '../../lib/db.js';
-import { AppError, isUniqueViolation, notFound } from '../../lib/errors.js';
+import { AppError, isRecordNotFound, isUniqueViolation, notFound } from '../../lib/errors.js';
 import { ensureMovie, toMovieDto, type MovieDto } from '../movies/movies.service.js';
 
 export interface ListSummary {
@@ -24,7 +24,12 @@ export interface ListEntryDto {
   addedBy: { id: string; displayName: string } | null;
   watched: boolean;
   watchedAt: Date | null;
+  watchedBy: { id: string; displayName: string } | null;
 }
+
+const userRef = { select: { id: true, displayName: true } } as const;
+const entryInclude = { movie: true, addedBy: userRef, watchedBy: userRef } as const;
+const movieNotInList = () => notFound('This movie is not in the list', 'MOVIE_NOT_IN_LIST');
 
 /** Every list the user belongs to (owned or joined) — one indexed query on list_members.user_id. */
 export async function listsForUser(userId: string): Promise<ListSummary[]> {
@@ -88,7 +93,7 @@ export async function deleteList(listId: string): Promise<void> {
 export async function listEntries(listId: string): Promise<ListEntryDto[]> {
   const rows = await prisma.listMovie.findMany({
     where: { listId },
-    include: { movie: true, addedBy: { select: { id: true, displayName: true } } },
+    include: entryInclude,
     orderBy: { addedAt: 'desc' },
   });
   return rows.map(toEntryDto);
@@ -110,7 +115,7 @@ export async function addMovie(
   try {
     const row = await prisma.listMovie.create({
       data: { listId, movieId: movie.id, addedById: userId },
-      include: { movie: true, addedBy: { select: { id: true, displayName: true } } },
+      include: entryInclude,
     });
     return toEntryDto(row);
   } catch (err) {
@@ -119,10 +124,33 @@ export async function addMovie(
   }
 }
 
+/** Watched status belongs to the list entry, so the same movie can be watched in one list only. */
+export async function setWatched(
+  listId: string,
+  movieId: string,
+  userId: string,
+  watched: boolean,
+): Promise<ListEntryDto> {
+  try {
+    // The composite key includes listId: an entry of another list can never be touched (IDOR guard).
+    const row = await prisma.listMovie.update({
+      where: { listId_movieId: { listId, movieId } },
+      data: watched
+        ? { watched: true, watchedAt: new Date(), watchedById: userId }
+        : { watched: false, watchedAt: null, watchedById: null },
+      include: entryInclude,
+    });
+    return toEntryDto(row);
+  } catch (err) {
+    if (isRecordNotFound(err)) throw movieNotInList();
+    throw err;
+  }
+}
+
 export async function removeMovie(listId: string, movieId: string): Promise<void> {
   // Scoped by listId: an id from another list can never be touched (IDOR guard).
   const { count } = await prisma.listMovie.deleteMany({ where: { listId, movieId } });
-  if (count === 0) throw notFound('This movie is not in the list', 'MOVIE_NOT_IN_LIST');
+  if (count === 0) throw movieNotInList();
 }
 
 function toEntryDto(row: {
@@ -131,6 +159,7 @@ function toEntryDto(row: {
   addedBy: { id: string; displayName: string } | null;
   watched: boolean;
   watchedAt: Date | null;
+  watchedBy: { id: string; displayName: string } | null;
 }): ListEntryDto {
   return {
     movie: toMovieDto(row.movie),
@@ -138,5 +167,6 @@ function toEntryDto(row: {
     addedBy: row.addedBy,
     watched: row.watched,
     watchedAt: row.watchedAt,
+    watchedBy: row.watchedBy,
   };
 }

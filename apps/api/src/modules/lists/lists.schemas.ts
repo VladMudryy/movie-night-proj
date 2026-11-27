@@ -12,3 +12,7 @@ export const movieParamsSchema = z.object({
   listId: z.uuid(),
   movieId: z.uuid({ error: 'Movie not found' }),
 });
+
+export const setWatchedSchema = z.strictObject({
+  watched: z.boolean(),
+});

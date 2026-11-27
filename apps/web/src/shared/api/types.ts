@@ -45,6 +45,7 @@ export interface ListEntry {
   addedBy: { id: string; displayName: string } | null;
   watched: boolean;
   watchedAt: string | null;
+  watchedBy: { id: string; displayName: string } | null;
 }
 
 export interface Paginated<T> {
