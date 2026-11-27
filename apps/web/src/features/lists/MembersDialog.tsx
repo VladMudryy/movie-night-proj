@@ -11,7 +11,7 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ListDetail } from '../../shared/api/types';
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
-import { useNotify } from '../../shared/ui/useNotify';
+import { useNotify } from '../../shared/ui/notify/useNotify';
 import { useRemoveMember } from './api';
 
 type Member = ListDetail['members'][number];

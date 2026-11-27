@@ -35,4 +35,49 @@ export default tseslint.config(
     files: ['apps/web/**/*.tsx'],
     ...jsxA11y.flatConfigs.recommended,
   },
+  {
+    files: ['apps/web/src/shared/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)(features|pages|app)/',
+              message: 'shared/ must not depend on features/, pages/ or app/.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/web/src/features/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)(pages|app)/',
+              message: 'features/ must not depend on pages/ or app/.',
+            },
+            {
+              regex: '^\\.\\./[^./][^/]*/(?!api$)',
+              message: 'Import another feature only through its api.ts.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/web/src/pages/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ regex: '(^|/)app/', message: 'pages/ must not depend on app/.' }] },
+      ],
+    },
+  },
 );

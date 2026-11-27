@@ -13,7 +13,7 @@ import Typography from '@mui/material/Typography';
 import { useId, useState, type ReactNode } from 'react';
 import type { MovieSummary } from '../../shared/api/types';
 import { ExternalLink } from '../../shared/ui/ExternalLink';
-import { Rating } from '../../shared/ui/MovieCard';
+import { Rating } from './MovieCard';
 import { MovieReviews } from './MovieReviews';
 
 const POSTER_BASE = 'https://image.tmdb.org/t/p/w342';
@@ -43,7 +43,7 @@ export function MovieDetailsDialog({ movie, eyebrow, children, actions, onClose 
     >
       {m && (
         <>
-          <DialogTitle id={titleId} sx={{ pr: 8 }}>
+          <DialogTitle id={titleId} sx={{ pr: 8, fontSize: '1.5rem', fontWeight: 700 }}>
             {eyebrow && (
               <Typography
                 component="span"

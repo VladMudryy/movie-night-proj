@@ -6,8 +6,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
 import { useId, useState } from 'react';
 import type { Movie } from '../../shared/api/types';
-import { AddToListButton } from '../movies/AddToListButton';
-import { DestinationListSelect } from '../movies/DestinationListSelect';
+import { AddToListButton } from './AddToListButton';
+import { DestinationListSelect } from './DestinationListSelect';
 import { useLists } from './api';
 
 interface Props {
@@ -26,7 +26,7 @@ export function AddToAnotherListDialog({ movie, currentListId, onClose }: Props)
   return (
     <Dialog open onClose={onClose} aria-labelledby={titleId} fullWidth maxWidth="xs">
       <DialogTitle id={titleId}>Add “{movie.title}” to another list</DialogTitle>
-      <DialogContent>
+      <DialogContent sx={{ overflow: 'visible', '&&': { pt: 1 } }}>
         {lists.isPending ? null : destination ? (
           <DestinationListSelect
             lists={destinations}

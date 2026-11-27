@@ -11,7 +11,7 @@ import Typography from '@mui/material/Typography';
 import { useId, useRef, useState } from 'react';
 import type { CreatedInvitation, ListDetail } from '../../shared/api/types';
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
-import { useNotify } from '../../shared/ui/useNotify';
+import { useNotify } from '../../shared/ui/notify/useNotify';
 import { useCreateInvitation, useRevokeInvitation } from './api';
 
 const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short' });

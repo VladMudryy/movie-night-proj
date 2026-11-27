@@ -5,9 +5,9 @@ import {
   useQueryClient,
   type Mutation,
 } from '@tanstack/react-query';
-import { apiFetch } from '../../shared/api/http';
+import { ApiError, apiFetch } from '../../shared/api/http';
 import type { ListDetail, ListEntry, ListSummary } from '../../shared/api/types';
-import { useNotify } from '../../shared/ui/useNotify';
+import { useNotify } from '../../shared/ui/notify/useNotify';
 
 export const listsKeys = {
   all: ['lists'] as const,
@@ -29,10 +29,11 @@ export function useList(listId: string) {
   });
 }
 
-export function useListEntries(listId: string) {
+export function useListEntries(listId: string | undefined) {
   return useQuery({
-    queryKey: listsKeys.entries(listId),
+    queryKey: listsKeys.entries(listId ?? ''),
     queryFn: () => apiFetch<ListEntry[]>(`/lists/${listId}/movies`),
+    enabled: Boolean(listId),
   });
 }
 
@@ -69,6 +70,11 @@ export function useAddMovie() {
         queryClient.invalidateQueries({ queryKey: listsKeys.entries(listId) }),
         queryClient.invalidateQueries({ queryKey: listsKeys.all, exact: true }),
       ]),
+    onError: (err, { listId }) => {
+      if (err instanceof ApiError && err.code === 'ALREADY_IN_LIST') {
+        return queryClient.invalidateQueries({ queryKey: listsKeys.entries(listId) });
+      }
+    },
   });
 }
 

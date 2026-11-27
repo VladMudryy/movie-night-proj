@@ -1,3 +1,4 @@
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import SearchIcon from '@mui/icons-material/Search';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -13,12 +14,13 @@ import { ApiError } from '../../shared/api/http';
 import type { MovieSummary } from '../../shared/api/types';
 import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
 import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
-import { MovieCard, MovieGrid } from '../../shared/ui/MovieCard';
-import { useLists } from '../lists/api';
-import { AddToListButton } from './AddToListButton';
-import { DestinationListSelect } from './DestinationListSelect';
-import { MovieDetailsDialog } from './MovieDetailsDialog';
-import { MIN_QUERY_LENGTH, useMovieSearch } from './api';
+import { EmptyState } from '../../shared/ui/EmptyState';
+import { MovieCard, MovieGrid } from '../../features/movies/MovieCard';
+import { useListEntries, useLists } from '../../features/lists/api';
+import { AddToListButton } from '../../features/lists/AddToListButton';
+import { DestinationListSelect } from '../../features/lists/DestinationListSelect';
+import { MovieDetailsDialog } from '../../features/movies/MovieDetailsDialog';
+import { MIN_QUERY_LENGTH, useMovieSearch } from '../../features/movies/api';
 
 export function SearchPage() {
   useDocumentTitle('Search movies');
@@ -63,6 +65,10 @@ export function SearchPage() {
   }, [query, setParams]);
 
   const search = useMovieSearch(query);
+  const destinationEntries = useListEntries(destination?.id);
+  const inDestination = destinationEntries.isSuccess
+    ? new Set(destinationEntries.data.map((e) => e.movie.tmdbId))
+    : null;
   const results = search.data?.pages.flatMap((p) => p.results) ?? [];
   const total = search.data?.pages[0]?.totalResults ?? 0;
   const tooShort = query.length < MIN_QUERY_LENGTH;
@@ -108,7 +114,9 @@ export function SearchPage() {
 
       <Typography aria-live="polite" color="text.secondary" sx={{ mb: 2, minHeight: '1.6em' }}>
         {tooShort
-          ? `Type at least ${MIN_QUERY_LENGTH} characters to search.`
+          ? query.length > 0
+            ? `Type at least ${MIN_QUERY_LENGTH} characters to search.`
+            : ''
           : search.isSuccess
             ? `${total.toLocaleString('en')} result${total === 1 ? '' : 's'} for “${query}”`
             : ''}
@@ -133,8 +141,20 @@ export function SearchPage() {
         </MovieGrid>
       )}
 
+      {query.length === 0 && (
+        <EmptyState
+          icon={<SearchIcon />}
+          title="Find something to watch"
+          description="Search by title, then add movies to one of your lists. Ratings and reviews come from TMDB."
+        />
+      )}
+
       {search.isSuccess && results.length === 0 && (
-        <Typography>No movies found. Try a different title.</Typography>
+        <EmptyState
+          icon={<SearchIcon />}
+          title="No movies found"
+          description={`Nothing matches “${query}”. Check the spelling or try a shorter title.`}
+        />
       )}
 
       {results.length > 0 && (
@@ -144,7 +164,26 @@ export function SearchPage() {
               key={movie.tmdbId}
               movie={movie}
               onOpenDetails={() => setSelected(movie)}
-              actions={destination && <AddToListButton movie={movie} list={destination} />}
+              actions={
+                destination &&
+                (inDestination?.has(movie.tmdbId) ? (
+                  <Typography
+                    sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1,
+                      minHeight: 44,
+                      fontWeight: 600,
+                      color: 'success.dark',
+                    }}
+                  >
+                    <CheckCircleIcon aria-hidden />
+                    In {destination.name}
+                  </Typography>
+                ) : (
+                  <AddToListButton movie={movie} list={destination} fullWidth />
+                ))
+              }
             />
           ))}
         </MovieGrid>

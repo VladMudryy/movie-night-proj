@@ -42,6 +42,19 @@ apps/api   Express 5 + Prisma 7 REST API (also serves the built web app in produ
 apps/web   React + Vite + MUI single-page app
 ```
 
+### Frontend structure (`apps/web/src`)
+
+```
+app/        router, providers, theme, layout, route guards
+pages/      one folder per route; composes features (list/, search/, invite/, auth/, home/)
+features/   domain code: auth, lists, movies, invitations
+            each has api.ts (React Query hooks + query keys), components, pure helpers + tests
+shared/     domain-agnostic: api/ (fetch wrapper, DTO types), hooks/, lib/, ui/
+```
+
+Imports flow one way: `app → pages → features → shared`. A feature may use another feature only
+through its `api.ts`. ESLint (`no-restricted-imports`) enforces both rules.
+
 See [`docs/decisions.md`](docs/decisions.md) for architectural decisions.
 
 ---

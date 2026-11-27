@@ -2,16 +2,21 @@ import AddIcon from '@mui/icons-material/PlaylistAdd';
 import Button from '@mui/material/Button';
 import { ApiError } from '../../shared/api/http';
 import type { ListSummary, MovieSummary } from '../../shared/api/types';
-import { useNotify } from '../../shared/ui/useNotify';
-import { useAddMovie } from '../lists/api';
+import { useNotify } from '../../shared/ui/notify/useNotify';
+import { useAddMovie } from './api';
 
 interface Props {
   movie: Pick<MovieSummary, 'tmdbId' | 'title'>;
   list: Pick<ListSummary, 'id' | 'name'>;
   onAdded?: () => void;
+  fullWidth?: boolean;
 }
 
-export function AddToListButton({ movie, list, onAdded }: Props) {
+const SHORT_NAME_MAX = 12;
+
+export function AddToListButton({ movie, list, onAdded, fullWidth = false }: Props) {
+  const visibleLabel =
+    fullWidth && list.name.length > SHORT_NAME_MAX ? 'Add to list' : `Add to ${list.name}`;
   const addMovie = useAddMovie();
   const notify = useNotify();
 
@@ -36,9 +41,11 @@ export function AddToListButton({ movie, list, onAdded }: Props) {
       startIcon={<AddIcon />}
       loading={addMovie.isPending}
       onClick={add}
+      fullWidth={fullWidth}
       aria-label={`Add ${movie.title} to ${list.name}`}
+      sx={{ whiteSpace: 'normal', textAlign: 'center' }}
     >
-      Add to {list.name}
+      {visibleLabel}
     </Button>
   );
 }

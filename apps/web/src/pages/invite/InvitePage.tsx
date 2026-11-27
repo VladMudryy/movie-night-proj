@@ -9,8 +9,8 @@ import Typography from '@mui/material/Typography';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router';
 import { ApiError } from '../../shared/api/http';
 import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
-import { useNotify } from '../../shared/ui/useNotify';
-import { useAcceptInvitation, useInvitation } from './api';
+import { useNotify } from '../../shared/ui/notify/useNotify';
+import { useAcceptInvitation, useInvitation } from '../../features/invitations/api';
 
 export function InvitePage() {
   useDocumentTitle('Join a list');

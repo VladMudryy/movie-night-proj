@@ -7,9 +7,9 @@ import Typography from '@mui/material/Typography';
 import { useState, type FormEvent } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router';
 import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
-import { useLogin } from './api';
+import { useLogin } from '../../features/auth/api';
 import { AuthLayout } from './AuthLayout';
-import { safeNext } from './safeNext';
+import { safeNext } from '../../features/auth/safeNext';
 
 export function LoginPage() {
   useDocumentTitle('Log in');

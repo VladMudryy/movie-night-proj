@@ -2,7 +2,7 @@ import Alert from '@mui/material/Alert';
 import Typography from '@mui/material/Typography';
 import { Navigate } from 'react-router';
 import { FullPageSpinner } from '../../shared/ui/FullPageSpinner';
-import { useLists } from './api';
+import { useLists } from '../../features/lists/api';
 
 export function HomeRedirect() {
   const lists = useLists();

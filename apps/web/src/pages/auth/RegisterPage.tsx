@@ -8,9 +8,9 @@ import { useState, type FormEvent } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../shared/api/http';
 import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
-import { useRegister } from './api';
+import { useRegister } from '../../features/auth/api';
 import { AuthLayout } from './AuthLayout';
-import { safeNext } from './safeNext';
+import { safeNext } from '../../features/auth/safeNext';
 
 type Field = 'displayName' | 'email' | 'password';
 

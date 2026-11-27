@@ -10,6 +10,11 @@ export const theme = createTheme({
     text: { primary: '#121212', secondary: '#424242' },
   },
   typography: {
+    fontFamily:
+      'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"',
+    h4: { fontWeight: 700, letterSpacing: '-0.01em' },
+    h5: { fontWeight: 700 },
+    h6: { fontWeight: 700 },
     fontSize: 16,
     htmlFontSize: 16,
     body1: { fontSize: '1.125rem', lineHeight: 1.6 },
@@ -18,6 +23,33 @@ export const theme = createTheme({
   },
   shape: { borderRadius: 10 },
   components: {
+    MuiAppBar: { defaultProps: { elevation: 0 } },
+    MuiCard: { styleOverrides: { root: { borderRadius: 12 } } },
+    MuiListSubheader: {
+      styleOverrides: {
+        root: {
+          fontSize: '0.8rem',
+          fontWeight: 700,
+          letterSpacing: '0.06em',
+          textTransform: 'uppercase',
+          lineHeight: '40px',
+          color: '#424242',
+        },
+      },
+    },
+    MuiListItemButton: {
+      styleOverrides: {
+        root: {
+          borderLeft: '4px solid transparent',
+          '&.Mui-selected': {
+            borderLeftColor: '#1a237e',
+            backgroundColor: '#e8eaf6',
+            '& .MuiListItemText-primary': { fontWeight: 700 },
+          },
+          '&.Mui-selected:hover': { backgroundColor: '#dfe2f3' },
+        },
+      },
+    },
     MuiButtonBase: { defaultProps: { disableRipple: false } },
     MuiButton: { styleOverrides: { root: { minHeight: 44, paddingInline: 18 } } },
     MuiIconButton: { styleOverrides: { root: { minWidth: 44, minHeight: 44 } } },

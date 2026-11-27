@@ -91,3 +91,16 @@ Services additionally scope every query by `listId` (IDOR guard). An authorizati
 
 - Endpoint tests mock the TMDB client module.
 - Client unit tests stub `fetch` explicitly with TMDB-shaped fixtures, including timeouts, 4xx/5xx and malformed bodies.
+
+## 14. Frontend organised by domain, with one-way layers
+
+`apps/web/src` is split into `app → pages → features → shared`. Imports may only point downward. ESLint's built-in `no-restricted-imports` enforces this, with no extra plugin.
+
+- **Pages compose features.** The list page uses lists, movies and invitations together. Because that composition lives in `pages/`, features never import each other in a cycle.
+- **A feature exposes one public entry, `api.ts`.** It holds the React Query hooks and query keys. Another feature may import only that file; for example, invitations refresh the lists cache through `lists/api`.
+- **Feature folders are flat (no `components/`, `hooks/` or `utils/`).** At this size each feature has 3–10 files, so type subfolders would add nesting without improving navigation. Names make the role clear:
+  - `PascalCase.tsx` for components
+  - `api.ts` for data hooks
+  - `camelCase.ts` for pure logic, with a `*.test.ts` file next to it
+
+  Revisit if a feature grows past roughly 15 files.

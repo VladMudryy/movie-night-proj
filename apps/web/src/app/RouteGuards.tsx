@@ -1,8 +1,8 @@
 import Alert from '@mui/material/Alert';
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
-import { FullPageSpinner } from '../../shared/ui/FullPageSpinner';
-import { useMe } from './api';
-import { safeNext } from './safeNext';
+import { FullPageSpinner } from '../shared/ui/FullPageSpinner';
+import { useMe } from '../features/auth/api';
+import { safeNext } from '../features/auth/safeNext';
 
 export function RequireAuth() {
   const me = useMe();

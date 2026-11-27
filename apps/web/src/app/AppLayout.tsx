@@ -1,6 +1,11 @@
 import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
 import AppBar from '@mui/material/AppBar';
+import Avatar from '@mui/material/Avatar';
+import Divider from '@mui/material/Divider';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Drawer from '@mui/material/Drawer';
@@ -12,6 +17,7 @@ import { useState } from 'react';
 import { Link as RouterLink, Outlet, useNavigate } from 'react-router';
 import { useLogout, useMe } from '../features/auth/api';
 import { ListsNav } from '../features/lists/ListsNav';
+import { initial } from '../shared/lib/avatar';
 import { TmdbAttribution } from '../shared/ui/TmdbAttribution';
 
 const DRAWER_WIDTH = 300;
@@ -21,6 +27,7 @@ export function AppLayout() {
   const logout = useLogout();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [accountAnchor, setAccountAnchor] = useState<HTMLElement | null>(null);
 
   const nav = (
     <Box component="nav" aria-label="Your lists" sx={{ overflowY: 'auto' }}>
@@ -64,17 +71,64 @@ export function AppLayout() {
           >
             🎬 Movie Night
           </Typography>
-          <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>
-            {me.data?.displayName}
-          </Typography>
-          <Button
-            color="inherit"
-            startIcon={<LogoutIcon />}
-            loading={logout.isPending}
-            onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login') })}
-          >
-            Log out
-          </Button>
+          {me.data && (
+            <>
+              <Button
+                color="inherit"
+                aria-label={`Account menu for ${me.data.displayName}`}
+                aria-haspopup="menu"
+                aria-controls={accountAnchor ? 'account-menu' : undefined}
+                aria-expanded={accountAnchor ? true : undefined}
+                onClick={(e) => setAccountAnchor(e.currentTarget)}
+                startIcon={
+                  <Avatar
+                    sx={{
+                      width: 32,
+                      height: 32,
+                      fontSize: '1rem',
+                      bgcolor: '#fff',
+                      color: 'primary.main',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {initial(me.data.displayName)}
+                  </Avatar>
+                }
+              >
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  {me.data.displayName}
+                </Box>
+              </Button>
+              <Menu
+                id="account-menu"
+                anchorEl={accountAnchor}
+                open={accountAnchor !== null}
+                onClose={() => setAccountAnchor(null)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+              >
+                <Box sx={{ px: 2, py: 1 }}>
+                  <Typography sx={{ fontWeight: 700 }}>{me.data.displayName}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {me.data.email}
+                  </Typography>
+                </Box>
+                <Divider />
+                <MenuItem
+                  sx={{ minHeight: 48 }}
+                  onClick={() => {
+                    setAccountAnchor(null);
+                    logout.mutate(undefined, { onSettled: () => navigate('/login') });
+                  }}
+                >
+                  <ListItemIcon>
+                    <LogoutIcon />
+                  </ListItemIcon>
+                  Log out
+                </MenuItem>
+              </Menu>
+            </>
+          )}
         </Toolbar>
       </AppBar>
 
