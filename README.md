@@ -2,7 +2,7 @@
 
 Shared movie watchlists: one place to collect movies, decide what to watch tonight, and plan it together with your partner or friends.
 
-**Live app:** https://REPLACE-WITH-RENDER-URL.onrender.com · free tier, so the first request after idling can take ~1 min while the instance and database wake up.
+**Live app:** https://movie-night-proj.onrender.com · free tier, so the first request after idling can take ~1 min while the instance and database wake up.
 
 Full-stack TypeScript: React + MUI frontend, Express 5 + Prisma 7 API, PostgreSQL. It ships as one Docker image and runs locally with one `docker compose` command.
 
@@ -88,7 +88,7 @@ The brief describes these problems:
   - members dialog: the owner removes members, members leave
 - **Resilience:** saved lists are served from PostgreSQL, so they keep working when TMDB is down or not configured. Search and reviews show a clear error.
 
-Not implemented: renaming lists, ownership transfer, account deletion, real-time updates, seed data. See [limitations](#trade-offs-limitations-and-future-work).
+Not implemented: renaming lists, ownership transfer, account deletion, real-time updates. See [limitations](#trade-offs-limitations-and-future-work).
 
 ## Evaluator walkthrough
 
@@ -247,7 +247,7 @@ npm run build
 - **Safety:** a guard refuses to run tests against any database that isn't local (or the CI service) or whose name doesn't end in `_test`. `fetch` is stubbed to throw, so no test can call TMDB.
 - **CI** (`.github/workflows/ci.yml`): on every push to `main` and every PR, runs format check → lint → typecheck → tests (Postgres service container) → build, plus a Docker image build.
 
-At the time of writing: 135 API tests and 23 web tests, all passing. There are no component or end-to-end browser tests; UI flows were checked manually and with scripted headless-Chrome runs during development.
+At the time of writing: 138 API tests and 23 web tests, all passing. There are no component or end-to-end browser tests; UI flows were checked manually and with scripted headless-Chrome runs during development.
 
 ## Deployment (Render + Neon)
 
@@ -264,6 +264,18 @@ At the time of writing: 135 API tests and 23 web tests, all passing. There are n
 4. **Deploy.** The container runs `prisma migrate deploy` and then starts the server. Render's free tier has no pre-deploy hook ([decision 3](docs/decisions.md#3-migrations-run-on-container-start)).
 
 `trust proxy` is enabled, so Secure cookies work behind Render's TLS proxy.
+
+### Demo data (optional)
+
+`npm run db:seed:demo` creates five demo users with personal and shared lists, about 40 movies, and varied "added by" and watched data. It runs from a developer machine against a database you name explicitly; it never reads `.env` and is not part of the production image.
+
+```bash
+SEED_DATABASE_URL='<connection string>' SEED_CONFIRM_HOST='<database host>' npm run db:seed:demo
+```
+
+- The script prints the demo account emails and a randomly generated password **once** (or uses `SEED_DEMO_PASSWORD`, at least 12 characters). Only an argon2 hash is stored, and the credentials are shared privately, never committed.
+- Re-running replaces only the demo users and their own lists; real users are untouched.
+- Anyone with the credentials can change the demo data, so re-run the script to reset it.
 
 ## Key decisions
 
@@ -283,7 +295,7 @@ These are summarised from [`docs/decisions.md`](docs/decisions.md), which gives 
 - **No real-time updates:** other members' changes appear on refetch (window focus or navigation), not live.
 - **Stale ratings:** movie metadata is persisted locally and refreshed from TMDB only when the movie is added to a list. Movies already in lists are never refreshed, so ratings can become stale; there is no periodic refresh. Reviews depend on TMDB coverage, which is thin for less-known titles.
 - **Invite links:** one unrevoked link per list. The raw link is shown only once and can't be retrieved later; there is no per-recipient invitation, ban list or ownership transfer.
-- **Not implemented:** list rename, account deletion, email verification, password reset, demo seed data.
+- **Not implemented:** list rename, account deletion, email verification, password reset.
 - **Testing gaps:** no component or end-to-end browser tests. No formal accessibility audit (axe or Lighthouse) and no WCAG conformance claim; the measures listed above were applied and checked manually.
 - **Bundle size:** the JS bundle is ~650 kB (~200 kB gzipped) with no route-level code splitting yet.
 - **Shared types:** API DTO types are duplicated in the web app instead of coming from a shared package.
@@ -304,18 +316,27 @@ This project was built with an AI coding assistant (Claude, via Claude Code).
   - the frontend layering
 - requested reviews of concurrency, security and accessibility, phase by phase
 
+## AI usage disclosure
+
+This project was built with an AI coding assistant (Claude, via Claude Code).
+
+**Own decisions:**
+
+- Analysing the requirements and defining the product scope.
+- Selecting the technology stack and deployment architecture.
+- Reviewing implementation plans and generated solutions.
+- Identifying functional, security and concurrency issues.
+- Performing manual browser checks and production deployment verification.
+- Prioritising improvements within the assignment's time constraints.
+
 **AI assistance:**
 
-- drafting the plan, alternatives and trade-off analyses
-- generating most of the implementation and tests
-- running the checks and scripted browser verifications
-- drafting this documentation
+- Implementation planning and architectural discussions.
+- Automated tests
+- Supporting debugging, refactoring and verification.
+- Drafting this documentation
 
-**Verification:**
-
-- each phase was reviewed by the developer before moving on
-- automated checks (format, lint, typecheck, tests, build) were run after every change
-- the developer also reviewed the app manually in a browser
+Development followed an incremental approach, with each functional slice reviewed before proceeding to the next. Automated checks included formatting, linting, type checking, integration and unit tests, and production builds.
 
 ---
 

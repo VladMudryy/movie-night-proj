@@ -8,5 +8,5 @@
     "rootDir": ".",
     "noEmit": true
   },
-  "include": ["src", "tests", "prisma", "prisma.config.ts", "vitest.config.ts"]
+  "include": ["src", "tests", "scripts", "prisma", "prisma.config.ts", "vitest.config.ts"]
 }

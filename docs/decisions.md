@@ -175,3 +175,12 @@ The brief's user has poor eyesight and uses a laptop, so accessibility shaped th
   - native `<select>` elements are used for list and filter choices
 - **Clickable cards:** the title is a real button. A pseudo-element stretches its click area over the poster, so there is one Tab stop per card and no nested interactive elements.
 - **Checked by:** `eslint-plugin-jsx-a11y` in CI, plus manual keyboard and screen-size checks. No formal axe or Lighthouse audit was run and no WCAG conformance is claimed.
+
+## 19. Demo data: explicit target, credentials never recorded
+
+`apps/api/scripts/demo` seeds five demo users, nine lists (personal and shared) and 42 movies from a committed fixture. The fixture is public TMDB metadata, generated once by `buildMovies.ts`, so seeding needs no TMDB token.
+
+- **Explicit target:** it never reads `.env` or the app's `DATABASE_URL`. It needs `SEED_DATABASE_URL` plus `SEED_CONFIRM_HOST` matching that URL's host, so it can't hit the wrong database by accident.
+- **Credentials:** one shared password, either generated and printed once or supplied via `SEED_DEMO_PASSWORD`. Only its argon2 hash is stored. The password never appears in the repository, docs or logs; it is shared privately.
+- **Idempotent:** it deletes the lists owned by demo users first, then the demo users (so no ownerless lists remain), then recreates everything in one transaction. Real users and their lists are untouched (tested).
+- **Not shipped:** the scripts live outside `src`, so they are not in the production image.
