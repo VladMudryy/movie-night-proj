@@ -18,6 +18,7 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     globalSetup: ['tests/globalSetup.ts'],
+    setupFiles: ['tests/setup.ts'],
     fileParallelism: false,
     env: {
       NODE_ENV: 'test',
@@ -25,6 +26,8 @@ export default defineConfig({
       DIRECT_URL: TEST_DATABASE_URL,
       SESSION_SECRET: 'test-session-secret-at-least-32-characters-long',
       APP_ORIGIN: 'http://localhost:3000',
+      // Fake credential: tests must never call the real TMDB API (see tests/setup.ts).
+      TMDB_API_TOKEN: 'test-tmdb-token-not-real',
     },
   },
 });

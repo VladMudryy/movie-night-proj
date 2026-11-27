@@ -23,7 +23,9 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   let res: Response;
   try {
     res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' });
-  } catch {
+  } catch (err) {
+    // Cancellation (e.g. React Query aborting an outdated search) is not a network failure.
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Check your connection.');
   }
 

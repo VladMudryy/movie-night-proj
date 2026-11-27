@@ -10,6 +10,12 @@ const envSchema = z.object({
   // invitation links and to decide whether cookies are marked Secure.
   APP_ORIGIN: z.url({ protocol: /^https?$/ }).transform((u) => new URL(u).origin),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  // TMDB v4 "API Read Access Token". Optional: without it the app runs, search is disabled.
+  TMDB_API_TOKEN: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v ? v : undefined)),
 });
 
 export type Env = z.infer<typeof envSchema>;

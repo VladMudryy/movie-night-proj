@@ -9,7 +9,7 @@ export const ORIGIN = 'http://localhost:3000';
 export async function resetDb(): Promise<void> {
   assertSafeTestDatabaseUrl(process.env.DATABASE_URL); // defence in depth before TRUNCATE
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "list_members", "lists", "users", "session" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "list_movies", "movies", "list_members", "lists", "users", "session" CASCADE',
   );
 }
 
@@ -37,4 +37,18 @@ export async function registeredClient(app: Express, overrides = {}) {
   const user = newUser(overrides);
   const res = await agent.post('/api/auth/register').send(user).expect(201);
   return { agent, user: { ...user, id: res.body.user.id as string } };
+}
+
+/** The id of a user's first list ("My watchlist"). */
+export async function firstListId(userId: string): Promise<string> {
+  const m = await prisma.listMember.findFirstOrThrow({
+    where: { userId },
+    orderBy: { joinedAt: 'asc' },
+  });
+  return m.listId;
+}
+
+/** Adds a user to a list directly (the invitation flow arrives in a later slice). */
+export async function addMember(listId: string, userId: string): Promise<void> {
+  await prisma.listMember.create({ data: { listId, userId, role: 'MEMBER' } });
 }

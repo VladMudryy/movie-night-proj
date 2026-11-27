@@ -1,11 +1,18 @@
 import { Router } from 'express';
-import { currentUserId, requireAuth } from '../../middleware/requireAuth.js';
-import * as listsService from './lists.service.js';
+import { requireAuth } from '../../middleware/requireAuth.js';
+import { requireListRole } from '../../middleware/requireListRole.js';
+import * as lists from './lists.controller.js';
 
 export const listsRouter = Router();
 
 listsRouter.use(requireAuth);
 
-listsRouter.get('/', async (req, res) => {
-  res.json(await listsService.listsForUser(currentUserId(req)));
-});
+listsRouter.get('/', lists.getMyLists);
+listsRouter.post('/', lists.createList);
+
+listsRouter.get('/:listId', requireListRole('MEMBER'), lists.getList);
+listsRouter.delete('/:listId', requireListRole('OWNER'), lists.deleteList);
+
+listsRouter.get('/:listId/movies', requireListRole('MEMBER'), lists.getEntries);
+listsRouter.post('/:listId/movies', requireListRole('MEMBER'), lists.addMovie);
+listsRouter.delete('/:listId/movies/:movieId', requireListRole('MEMBER'), lists.removeMovie);

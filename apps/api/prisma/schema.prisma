@@ -20,7 +20,9 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships ListMember[]
+  memberships  ListMember[]
+  addedMovies  ListMovie[]  @relation("AddedBy")
+  watchedMarks ListMovie[]  @relation("WatchedBy")
 
   @@map("users")
 }
@@ -32,6 +34,7 @@ model List {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   members ListMember[]
+  movies  ListMovie[]
 
   @@map("lists")
 }
@@ -57,6 +60,47 @@ model ListMember {
   @@id([listId, userId])
   @@index([userId]) // "lists I belong to" (sidebar)
   @@map("list_members")
+}
+
+// Local copy of TMDB metadata for movies that are in at least one list.
+// Lists stay readable (and filterable) when TMDB is unavailable; refreshed on every add.
+model Movie {
+  id                String    @id @default(uuid()) @db.Uuid
+  tmdbId            Int       @unique @map("tmdb_id")
+  title             String    @db.VarChar(300)
+  overview          String?
+  releaseDate       DateTime? @map("release_date") @db.Date
+  releaseYear       Int?      @map("release_year")
+  posterPath        String?   @map("poster_path") @db.VarChar(100)
+  voteAverage       Float?    @map("vote_average") @db.Real
+  voteCount         Int       @default(0) @map("vote_count")
+  genres            String[]
+  metadataUpdatedAt DateTime  @map("metadata_updated_at") @db.Timestamptz(3)
+
+  listEntries ListMovie[]
+
+  @@map("movies")
+}
+
+// A movie in a specific list. Watched status is contextual: it belongs to this
+// list/movie pair, not to the movie or to an individual user.
+model ListMovie {
+  listId      String    @map("list_id") @db.Uuid
+  movieId     String    @map("movie_id") @db.Uuid
+  addedById   String?   @map("added_by_id") @db.Uuid
+  addedAt     DateTime  @default(now()) @map("added_at") @db.Timestamptz(3)
+  watched     Boolean   @default(false)
+  watchedAt   DateTime? @map("watched_at") @db.Timestamptz(3)
+  watchedById String?   @map("watched_by_id") @db.Uuid
+
+  list      List  @relation(fields: [listId], references: [id], onDelete: Cascade)
+  movie     Movie @relation(fields: [movieId], references: [id], onDelete: Restrict)
+  addedBy   User? @relation("AddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  watchedBy User? @relation("WatchedBy", fields: [watchedById], references: [id], onDelete: SetNull)
+
+  @@id([listId, movieId]) // also prevents duplicate movies in a list
+  @@index([movieId])
+  @@map("list_movies")
 }
 
 // Session store table used by connect-pg-simple (express-session).

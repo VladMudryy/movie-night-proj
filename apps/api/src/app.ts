@@ -10,6 +10,7 @@ import { originCheck } from './middleware/originCheck.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { listsRouter } from './modules/lists/lists.routes.js';
+import { moviesRouter } from './modules/movies/movies.routes.js';
 
 // Compiled SPA location: apps/web/dist relative to apps/api/{src,dist}.
 const WEB_DIST = path.resolve(import.meta.dirname, '../../web/dist');
@@ -60,6 +61,7 @@ export function createApp(options: AppOptions = {}) {
   api.use(createSessionMiddleware());
   api.use('/auth', createAuthRouter(options));
   api.use('/lists', listsRouter);
+  api.use('/movies', moviesRouter);
   api.use(notFoundHandler);
   app.use('/api', api);
 

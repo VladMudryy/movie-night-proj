@@ -31,7 +31,13 @@ describe('POST /api/auth/register', () => {
 
     const lists = await agent.get('/api/lists').expect(200);
     expect(lists.body).toEqual([
-      { id: expect.any(String), name: 'My watchlist', role: 'OWNER', memberCount: 1 },
+      {
+        id: expect.any(String),
+        name: 'My watchlist',
+        role: 'OWNER',
+        memberCount: 1,
+        movieCount: 0,
+      },
     ]);
   });
 

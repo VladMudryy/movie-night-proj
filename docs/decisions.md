@@ -58,3 +58,36 @@ State-changing `/api` requests must carry `Origin == APP_ORIGIN` (or `Sec-Fetch-
 One table answers "can this user access this list, and as what?" with a single primary-key lookup.
 A hand-written partial unique index (`UNIQUE (list_id) WHERE role = 'OWNER'`) enforces exactly one owner per list in the database.
 Registration creates the user, "My watchlist" and the OWNER membership in one transaction.
+
+## 10. TMDB integration behind one client module
+
+`src/integrations/tmdb/client.ts` is the only code that talks to TMDB. It owns:
+
+- the Bearer token (server-only), a 5 s timeout, and the mapping from HTTP status to errors (404 → `MOVIE_NOT_FOUND`; everything else → 503 `EXTERNAL_SERVICE_UNAVAILABLE`; missing token → 503 `TMDB_NOT_CONFIGURED`)
+- Zod validation of responses, which are untrusted: malformed items are dropped, not fatal
+- an in-memory 24 h cache of genre names
+
+Responses are mapped to our own `MovieSummary` shape. TMDB's 0-vote "0.0" average becomes `null` ("not rated"). Search is authenticated, so the server isn't an open proxy for our TMDB quota.
+
+## 11. Local movie metadata, contextual list entries
+
+- `movies` stores TMDB metadata once per movie (unique `tmdb_id`), refreshed whenever someone adds it. Metadata always comes from TMDB on the server, never from the client (only `tmdbId` is accepted).
+- `list_movies` (PK `list_id, movie_id`) is the duplicate guard and carries the per-list data: who added it, when, and watched status.
+- Saved lists are served purely from Postgres, so they keep working during TMDB outages. Adding a movie we already know also works during an outage, using the stored copy.
+- **Trade-off:** ratings can go stale. They're refreshed on add; a periodic refresh is future work.
+
+## 12. Authorization middleware: 404 for outsiders, 403 for members
+
+`requireListRole('MEMBER' | 'OWNER')` reads the caller's membership with one primary-key lookup.
+
+- Not a member, or a malformed id → 404, so a private list is indistinguishable from a missing one.
+- Insufficient role → 403.
+
+Services additionally scope every query by `listId` (IDOR guard). An authorization-matrix test covers owner / member / outsider on every list route.
+
+## 13. Tests never touch the network
+
+`tests/setup.ts` replaces `fetch` with a stub that throws for every test. The test environment uses a fake TMDB token.
+
+- Endpoint tests mock the TMDB client module.
+- Client unit tests stub `fetch` explicitly with TMDB-shaped fixtures, including timeouts, 4xx/5xx and malformed bodies.
