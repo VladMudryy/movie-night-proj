@@ -5,7 +5,6 @@ import { assertSafeTestDatabaseUrl } from '../dbSafety.js';
 
 export const ORIGIN = 'http://localhost:3000';
 
-/** Wipe all application data between tests (keeps the schema). */
 export async function resetDb(): Promise<void> {
   assertSafeTestDatabaseUrl(process.env.DATABASE_URL); // defence in depth before TRUNCATE
   await prisma.$executeRawUnsafe(
@@ -13,7 +12,6 @@ export async function resetDb(): Promise<void> {
   );
 }
 
-/** A cookie-keeping client that behaves like our own browser frontend (same Origin). */
 export function client(app: Express) {
   return request.agent(app).set('Origin', ORIGIN);
 }
@@ -31,7 +29,6 @@ export function newUser(
   };
 }
 
-/** Registers a user and returns a logged-in agent. */
 export async function registeredClient(app: Express, overrides = {}) {
   const agent = client(app);
   const user = newUser(overrides);
@@ -39,7 +36,6 @@ export async function registeredClient(app: Express, overrides = {}) {
   return { agent, user: { ...user, id: res.body.user.id as string } };
 }
 
-/** The id of a user's first list ("My watchlist"). */
 export async function firstListId(userId: string): Promise<string> {
   const m = await prisma.listMember.findFirstOrThrow({
     where: { userId },
@@ -48,7 +44,6 @@ export async function firstListId(userId: string): Promise<string> {
   return m.listId;
 }
 
-/** Adds a user to a list directly (the invitation flow arrives in a later slice). */
 export async function addMember(listId: string, userId: string): Promise<void> {
   await prisma.listMember.create({ data: { listId, userId, role: 'MEMBER' } });
 }

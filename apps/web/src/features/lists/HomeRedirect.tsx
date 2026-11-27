@@ -4,7 +4,6 @@ import { Navigate } from 'react-router';
 import { FullPageSpinner } from '../../shared/ui/FullPageSpinner';
 import { useLists } from './api';
 
-/** "/" opens the user's first list (every account starts with "My watchlist"). */
 export function HomeRedirect() {
   const lists = useLists();
   if (lists.isPending) return <FullPageSpinner label="Loading your lists" />;

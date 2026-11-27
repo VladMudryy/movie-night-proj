@@ -11,7 +11,7 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const cookieOptions = {
   httpOnly: true,
   sameSite: 'lax' as const,
-  secure: isSecureOrigin, // Secure whenever served over HTTPS (production)
+  secure: isSecureOrigin,
   path: '/',
 };
 
@@ -20,14 +20,14 @@ export function createSessionMiddleware() {
     name: SESSION_COOKIE,
     secret: env.SESSION_SECRET,
     store: new PgStore({
-      pool, // shared with Prisma
-      tableName: 'session', // created by Prisma migrations
+      pool,
+      tableName: 'session',
       createTableIfMissing: false,
       pruneSessionInterval: env.NODE_ENV === 'test' ? false : 15 * 60,
     }),
     resave: false,
-    saveUninitialized: false, // no cookie until login/register
-    rolling: true, // sliding 7-day expiry
+    saveUninitialized: false,
+    rolling: true,
     cookie: { ...cookieOptions, maxAge: SEVEN_DAYS_MS },
   });
 }

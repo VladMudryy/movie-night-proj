@@ -13,8 +13,6 @@ export interface PublicUser {
 
 const publicUserSelect = { id: true, email: true, displayName: true } as const;
 
-// Verified against when the email is unknown, so response time doesn't reveal
-// whether an account exists (timing-based user enumeration).
 let dummyHash: Promise<string> | undefined;
 const getDummyHash = () => (dummyHash ??= argon2.hash('timing-equaliser-not-a-password'));
 
@@ -22,7 +20,6 @@ export async function register(input: RegisterInput): Promise<PublicUser> {
   const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id });
 
   try {
-    // Account and its initial list are created atomically: never a user without a list.
     return await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: { email: input.email, displayName: input.displayName, passwordHash },
@@ -34,7 +31,6 @@ export async function register(input: RegisterInput): Promise<PublicUser> {
       return user;
     });
   } catch (err) {
-    // Unique index is the source of truth (race-safe), not a pre-check.
     if (isUniqueViolation(err)) {
       throw new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists');
     }

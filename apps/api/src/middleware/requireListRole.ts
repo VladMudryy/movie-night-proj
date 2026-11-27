@@ -8,11 +8,6 @@ import { currentUserId } from './requireAuth.js';
 const listIdSchema = z.uuid();
 const listNotFound = () => notFound('List not found', 'LIST_NOT_FOUND');
 
-/**
- * Resource-level authorization for /lists/:listId/** routes.
- * - not a member (or malformed id) → 404: never reveal that a private list exists
- * - member without the required role → 403
- */
 export function requireListRole(required: ListRole): RequestHandler {
   return async (req, _res, next) => {
     const userId = currentUserId(req);

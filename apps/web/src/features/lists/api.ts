@@ -1,6 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type Mutation,
+} from '@tanstack/react-query';
 import { apiFetch } from '../../shared/api/http';
 import type { ListDetail, ListEntry, ListSummary } from '../../shared/api/types';
+import { useNotify } from '../../shared/ui/useNotify';
 
 export const listsKeys = {
   all: ['lists'] as const,
@@ -78,39 +85,53 @@ export function useRemoveMovie(listId: string) {
   });
 }
 
-/**
- * Optimistic: the card flips immediately, the server response then replaces the entry.
- * On error only the affected entry is reverted (a full snapshot rollback would also undo
- * other toggles still in flight).
- */
 export function useSetWatched(listId: string) {
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const key = listsKeys.entries(listId);
   const mutationKey = ['setWatched', listId];
   const patchEntry = (movieId: string, patch: (e: ListEntry) => ListEntry) =>
     queryClient.setQueryData<ListEntry[]>(key, (old) =>
       old?.map((e) => (e.movie.id === movieId ? patch(e) : e)),
     );
-
-  return useMutation({
+  const mutation = useMutation({
     mutationKey,
-    mutationFn: ({ movieId, watched }: { movieId: string; watched: boolean }) =>
+    mutationFn: ({ movieId, watched }: WatchedVars) =>
       apiFetch<ListEntry>(`/lists/${listId}/movies/${movieId}`, {
         method: 'PATCH',
         body: JSON.stringify({ watched }),
       }),
     onMutate: async ({ movieId, watched }) => {
-      await queryClient.cancelQueries({ queryKey: key }); // an in-flight refetch must not overwrite us
+      await queryClient.cancelQueries({ queryKey: key });
       patchEntry(movieId, (e) => ({ ...e, watched }));
     },
-    onSuccess: (entry) => patchEntry(entry.movie.id, () => entry),
-    onError: (_err, { movieId, watched }) =>
-      patchEntry(movieId, (e) => ({ ...e, watched: !watched })),
+    onSuccess: (entry, { movieId }) => patchEntry(movieId, () => entry),
+    onError: (err, { movieId, watched }) => {
+      patchEntry(movieId, (e) => ({ ...e, watched: !watched }));
+      notify(`Could not update the watched status: ${err.message}`, 'error');
+    },
     onSettled: () => {
-      // Refetch once the last concurrent toggle settles, to pick up other members' changes.
       if (queryClient.isMutating({ mutationKey }) === 1) {
         return queryClient.invalidateQueries({ queryKey: key });
       }
     },
   });
+
+  const toggle = (movieId: string, watched: boolean) => {
+    if (queryClient.isMutating({ mutationKey, predicate: isFor(movieId) }) > 0) return;
+    mutation.mutate({ movieId, watched });
+  };
+  return { toggle };
+}
+
+const isFor = (movieId: string) => (m: Mutation<unknown, Error, unknown, unknown>) =>
+  (m.state.variables as WatchedVars | undefined)?.movieId === movieId;
+
+export function useWatchedPending(listId: string, movieId: string) {
+  return useIsMutating({ mutationKey: ['setWatched', listId], predicate: isFor(movieId) }) > 0;
+}
+
+interface WatchedVars {
+  movieId: string;
+  watched: boolean;
 }

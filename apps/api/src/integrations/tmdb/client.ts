@@ -2,11 +2,12 @@ import type { z } from 'zod';
 import { env } from '../../config/env.js';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
-import type { MovieSummary, Paginated } from '../../modules/movies/movies.types.js';
-import { toMovieFromDetails, toSearchPage } from './mapper.js';
+import type { MovieSummary, Paginated, Review } from '../../modules/movies/movies.types.js';
+import { toMovieFromDetails, toReviewsPage, toSearchPage } from './mapper.js';
 import {
   tmdbGenreListSchema,
   tmdbMovieDetailsSchema,
+  tmdbReviewsResponseSchema,
   tmdbSearchResponseSchema,
 } from './schemas.js';
 
@@ -21,28 +22,14 @@ const unavailable = () =>
     'The movie database is not responding right now. Please try again in a moment.',
   );
 
-/** Why a TMDB call failed — logged as a stable `reason` field so failures can be told apart. */
 type FailureReason =
-  | 'timeout'
-  | 'network'
-  | 'auth' // 401: token missing/invalid/revoked on TMDB's side — an operator problem
-  | 'rate_limited' // 429
-  | 'upstream_error' // other non-2xx
-  | 'invalid_response'; // 2xx with a body that fails validation
+  'timeout' | 'network' | 'auth' | 'rate_limited' | 'upstream_error' | 'invalid_response';
 
-/**
- * Logs a TMDB failure. Only safe fields are logged: the API path (no query string, so no
- * user search terms), status, error codes. Never the token or request headers.
- */
 function logFailure(reason: FailureReason, fields: Record<string, unknown>) {
   const level = reason === 'auth' ? 'error' : 'warn';
   logger[level]({ integration: 'tmdb', reason, ...fields }, `TMDB request failed: ${reason}`);
 }
 
-/**
- * Single choke point for TMDB calls: auth header, timeout, status → AppError mapping,
- * response validation. Credentials never leave the backend.
- */
 async function tmdbGet<S extends z.ZodType>(
   path: string,
   params: Record<string, string | number>,
@@ -52,7 +39,7 @@ async function tmdbGet<S extends z.ZodType>(
     throw new AppError(
       503,
       'TMDB_NOT_CONFIGURED',
-      'Movie search is not configured on this server.',
+      'The movie database is not configured on this server.',
     );
   }
 
@@ -101,7 +88,6 @@ async function tmdbGet<S extends z.ZodType>(
   return parsed.data;
 }
 
-// Genre ids → names (search results only carry ids). Cached in memory; failures are not cached.
 let genreCache: { map: Map<number, string>; expiresAt: number } | undefined;
 let genreInFlight: Promise<Map<number, string>> | undefined;
 
@@ -119,7 +105,6 @@ export async function getGenreMap(): Promise<Map<number, string>> {
   return genreInFlight;
 }
 
-/** For tests: forget cached genres. */
 export function resetGenreCache() {
   genreCache = undefined;
 }
@@ -134,4 +119,10 @@ export async function searchMovies(query: string, page: number): Promise<Paginat
 
 export async function getMovie(tmdbId: number): Promise<MovieSummary> {
   return toMovieFromDetails(await tmdbGet(`/movie/${tmdbId}`, {}, tmdbMovieDetailsSchema));
+}
+
+export async function getMovieReviews(tmdbId: number, page: number): Promise<Paginated<Review>> {
+  return toReviewsPage(
+    await tmdbGet(`/movie/${tmdbId}/reviews`, { page }, tmdbReviewsResponseSchema),
+  );
 }

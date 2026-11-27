@@ -41,7 +41,6 @@ export function ListFiltersBar({
 }: Props) {
   const update = (patch: Partial<ListFilters>) => onChange({ ...filters, ...patch });
   const num = (v: string) => (v === '' ? null : Number(v));
-  // Keep a value from a shared URL selectable even if no movie matches it any more.
   const genres =
     filters.genre && !options.genres.includes(filters.genre)
       ? [filters.genre, ...options.genres]
@@ -146,7 +145,6 @@ export function ListFiltersBar({
       </Stack>
 
       <Stack direction="row" sx={{ alignItems: 'center', gap: 2, minHeight: 44 }}>
-        {/* Announced politely so screen-reader users hear the effect of each filter change. */}
         <Typography aria-live="polite" color="text.secondary">
           {hasActiveFilters(filters)
             ? `Showing ${visibleCount} of ${totalCount} movies`

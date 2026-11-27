@@ -61,7 +61,6 @@ function Section({
   );
 }
 
-/** Sidebar navigation. A list is "shared" as soon as it has more than one member. */
 export function ListsNav({ onNavigate }: { onNavigate?: () => void }) {
   const [creating, setCreating] = useState(false);
   const onSearch = useMatch('/search') !== null;

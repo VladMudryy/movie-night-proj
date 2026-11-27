@@ -19,7 +19,7 @@ describe('POST /api/auth/register', () => {
 
     expect(res.body.user).toEqual({
       id: expect.any(String),
-      email: 'alice@example.com', // normalised
+      email: 'alice@example.com',
       displayName: input.displayName,
     });
     expect(res.body.user).not.toHaveProperty('passwordHash');

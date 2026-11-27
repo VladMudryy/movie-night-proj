@@ -31,7 +31,6 @@ const userRef = { select: { id: true, displayName: true } } as const;
 const entryInclude = { movie: true, addedBy: userRef, watchedBy: userRef } as const;
 const movieNotInList = () => notFound('This movie is not in the list', 'MOVIE_NOT_IN_LIST');
 
-/** Every list the user belongs to (owned or joined) — one indexed query on list_members.user_id. */
 export async function listsForUser(userId: string): Promise<ListSummary[]> {
   const memberships = await prisma.listMember.findMany({
     where: { userId },
@@ -54,7 +53,6 @@ export async function listsForUser(userId: string): Promise<ListSummary[]> {
 }
 
 export async function createList(userId: string, name: string): Promise<ListSummary> {
-  // Nested create = one transaction: a list never exists without its owner.
   const list = await prisma.list.create({
     data: { name, members: { create: { userId, role: 'OWNER' } } },
   });
@@ -86,7 +84,6 @@ export async function getListDetail(listId: string, role: ListRole): Promise<Lis
 }
 
 export async function deleteList(listId: string): Promise<void> {
-  // FK cascades remove memberships and list entries (movies themselves are shared and kept).
   await prisma.list.delete({ where: { id: listId } });
 }
 
@@ -107,7 +104,6 @@ export async function addMovie(
   const alreadyInList = () =>
     new AppError(409, 'ALREADY_IN_LIST', 'This movie is already in the list');
 
-  // Cheap pre-check avoids a TMDB round-trip; the primary key still guards against races.
   const existing = await prisma.listMovie.findFirst({ where: { listId, movie: { tmdbId } } });
   if (existing) throw alreadyInList();
 
@@ -124,7 +120,6 @@ export async function addMovie(
   }
 }
 
-/** Watched status belongs to the list entry, so the same movie can be watched in one list only. */
 export async function setWatched(
   listId: string,
   movieId: string,
@@ -132,7 +127,6 @@ export async function setWatched(
   watched: boolean,
 ): Promise<ListEntryDto> {
   try {
-    // The composite key includes listId: an entry of another list can never be touched (IDOR guard).
     const row = await prisma.listMovie.update({
       where: { listId_movieId: { listId, movieId } },
       data: watched
@@ -148,7 +142,6 @@ export async function setWatched(
 }
 
 export async function removeMovie(listId: string, movieId: string): Promise<void> {
-  // Scoped by listId: an id from another list can never be touched (IDOR guard).
   const { count } = await prisma.listMovie.deleteMany({ where: { listId, movieId } });
   if (count === 0) throw movieNotInList();
 }

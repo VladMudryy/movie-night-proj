@@ -6,7 +6,6 @@ export const requireAuth: RequestHandler = (req, _res, next) => {
   next();
 };
 
-/** Typed accessor for handlers mounted behind requireAuth. */
 export function currentUserId(req: Express.Request): string {
   const id = req.session.userId;
   if (!id) throw unauthenticated();

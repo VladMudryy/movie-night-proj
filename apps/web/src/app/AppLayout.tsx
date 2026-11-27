@@ -16,10 +16,6 @@ import { TmdbAttribution } from '../shared/ui/TmdbAttribution';
 
 const DRAWER_WIDTH = 300;
 
-/**
- * Desktop-first shell: permanent sidebar on md+ screens, a temporary drawer on small ones.
- * Same components, same features — no separate mobile experience.
- */
 export function AppLayout() {
   const me = useMe();
   const logout = useLogout();

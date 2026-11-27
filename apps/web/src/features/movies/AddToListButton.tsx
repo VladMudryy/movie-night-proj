@@ -7,14 +7,9 @@ import { useAddMovie } from '../lists/api';
 
 interface Props {
   movie: Pick<MovieSummary, 'tmdbId' | 'title'>;
-  /** Destination chosen separately (e.g. the page-level list selector). */
   list: Pick<ListSummary, 'id' | 'name'>;
 }
 
-/**
- * The only control that adds a movie. Choosing the destination list is a separate,
- * side-effect-free action — nothing is added until this button is pressed.
- */
 export function AddToListButton({ movie, list }: Props) {
   const addMovie = useAddMovie();
   const notify = useNotify();

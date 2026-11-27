@@ -1,11 +1,5 @@
 import type { ListEntry } from '../../shared/api/types';
 
-/**
- * List filters and sort live in the URL (?genre=Thriller&from=1980&to=1999&minRating=7&status=unwatched&sort=rating)
- * so a filtered view survives reloads and can be shared. Filtering happens on the client:
- * lists hold tens to hundreds of movies, already fully loaded.
- * Invalid or unknown values are ignored, never an error.
- */
 export const WATCH_STATUSES = ['all', 'unwatched', 'watched'] as const;
 export type WatchStatus = (typeof WATCH_STATUSES)[number];
 
@@ -47,10 +41,13 @@ function year(raw: string | null): number | null {
 
 export function parseFilters(params: URLSearchParams): ListFilters {
   const rating = Number(params.get('minRating'));
+  let from = year(params.get('from'));
+  let to = year(params.get('to'));
+  if (from !== null && to !== null && from > to) [from, to] = [to, from];
   return {
     genre: params.get('genre')?.trim().slice(0, 50) || null,
-    from: year(params.get('from')),
-    to: year(params.get('to')),
+    from,
+    to,
     minRating: MIN_RATINGS.find((r) => r === rating) ?? null,
     status: oneOf(WATCH_STATUSES, params.get('status')) ?? DEFAULT_FILTERS.status,
     sort:
@@ -61,7 +58,6 @@ export function parseFilters(params: URLSearchParams): ListFilters {
   };
 }
 
-/** Writes filters back to the URL, omitting defaults to keep links short. Keeps unrelated params. */
 export function writeFilters(prev: URLSearchParams, filters: ListFilters): URLSearchParams {
   const next = new URLSearchParams(prev);
   const set = (key: keyof ListFilters, value: string | number | null) => {
@@ -77,7 +73,6 @@ export function writeFilters(prev: URLSearchParams, filters: ListFilters): URLSe
   return next;
 }
 
-/** True when any filter (not the sort order) narrows the list. */
 export function hasActiveFilters(f: ListFilters): boolean {
   return (
     f.genre !== null ||
@@ -88,10 +83,14 @@ export function hasActiveFilters(f: ListFilters): boolean {
   );
 }
 
-/** Nulls (no rating / no release year) always sort last. */
-const desc = (a: number | null, b: number | null) => (b ?? -Infinity) - (a ?? -Infinity);
+function desc(a: number | null, b: number | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return b - a;
+}
 
-export function applyFilters(entries: ListEntry[], f: ListFilters): ListEntry[] {
+export function applyFilters(entries: readonly ListEntry[], f: ListFilters): ListEntry[] {
   const visible = entries.filter(({ movie, watched }) => {
     if (f.status === 'watched' && !watched) return false;
     if (f.status === 'unwatched' && watched) return false;
@@ -102,7 +101,6 @@ export function applyFilters(entries: ListEntry[], f: ListFilters): ListEntry[] 
     return true;
   });
 
-  // Entries arrive newest-first from the API; Array#sort is stable, so ties keep that order.
   switch (f.sort) {
     case 'rating':
       return visible.sort((a, b) => desc(a.movie.voteAverage, b.movie.voteAverage));
@@ -115,7 +113,6 @@ export function applyFilters(entries: ListEntry[], f: ListFilters): ListEntry[] 
   }
 }
 
-/** Filter options come from the movies actually in the list — no dead-end choices. */
 export function filterOptions(entries: ListEntry[]) {
   const genres = new Set<string>();
   const years = new Set<number>();
@@ -127,4 +124,14 @@ export function filterOptions(entries: ListEntry[]) {
     genres: [...genres].sort((a, b) => a.localeCompare(b, 'en')),
     years: [...years].sort((a, b) => a - b),
   };
+}
+
+export function pickRandom<T extends { movie: { id: string } }>(
+  candidates: readonly T[],
+  currentId: string | null = null,
+  random: () => number = Math.random,
+): T | null {
+  const others = candidates.filter((c) => c.movie.id !== currentId);
+  const pool = others.length > 0 ? others : candidates;
+  return pool[Math.floor(random() * pool.length)] ?? null;
 }

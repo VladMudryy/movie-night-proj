@@ -5,7 +5,6 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    // Proxy keeps the browser on one origin in dev, exactly like production.
     proxy: { '/api': 'http://localhost:3000' },
   },
 });

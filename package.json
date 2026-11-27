@@ -15,7 +15,7 @@
     "start": "npm run start -w apps/api",
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test -w apps/api",
+    "test": "npm run test --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrate": "npm run db:migrate -w apps/api",

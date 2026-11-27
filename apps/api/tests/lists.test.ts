@@ -119,7 +119,7 @@ describe('list movies', () => {
     expect(dup.status).toBe(409);
     expect(dup.body.error.code).toBe('ALREADY_IN_LIST');
     expect((await add(other)).status).toBe(201);
-    expect(await prisma.movie.count()).toBe(1); // metadata stored once
+    expect(await prisma.movie.count()).toBe(1);
   });
 
   it('returns 404 for a TMDB id that does not exist', async () => {
@@ -258,7 +258,6 @@ describe('watched status', () => {
 });
 
 describe('authorization matrix', () => {
-  // owner, member, outsider × every list route
   async function setup() {
     const owner = await registeredClient(app);
     const member = await registeredClient(app);
@@ -313,7 +312,7 @@ describe('authorization matrix', () => {
       expect(res.status).toBe(404);
       expect(res.body.error.code).toBe('LIST_NOT_FOUND');
     }
-    expect(await prisma.listMovie.count()).toBe(1); // nothing changed
+    expect(await prisma.listMovie.count()).toBe(1);
     expect(await prisma.listMovie.count({ where: { watched: true } })).toBe(0);
     expect(await prisma.list.count()).toBe(3);
   });

@@ -16,7 +16,6 @@ interface Props {
   onClose: () => void;
 }
 
-/** Destructive actions always ask first. */
 export function ConfirmDialog(props: Props) {
   const titleId = useId();
   const descId = useId();

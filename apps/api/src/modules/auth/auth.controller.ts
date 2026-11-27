@@ -6,7 +6,6 @@ import { parseBody } from '../../middleware/validate.js';
 import { loginSchema, registerSchema } from './auth.schemas.js';
 import * as authService from './auth.service.js';
 
-/** New session ID on every privilege change — prevents session fixation. */
 async function startSession(req: Request, userId: string): Promise<void> {
   await new Promise<void>((resolve, reject) =>
     req.session.regenerate((err) => (err ? reject(err) : resolve())),
@@ -40,7 +39,6 @@ export const logout: RequestHandler = async (req, res) => {
 export const me: RequestHandler = async (req, res) => {
   const user = await authService.findUser(currentUserId(req));
   if (!user) {
-    // Session points at a user that no longer exists.
     req.session.destroy(() => undefined);
     throw unauthenticated();
   }

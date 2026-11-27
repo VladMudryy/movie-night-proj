@@ -4,12 +4,6 @@ import { AppError } from '../lib/errors.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/**
- * CSRF defence for a same-origin, cookie-authenticated JSON API
- * (OWASP: "verifying origin with standard headers" + SameSite=Lax cookies):
- *  - state-changing requests must come from our own origin;
- *  - bodies must be JSON, which a cross-site HTML form cannot send.
- */
 export const originCheck: RequestHandler = (req, _res, next) => {
   if (SAFE_METHODS.has(req.method)) return next();
 

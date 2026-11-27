@@ -24,8 +24,6 @@ export function SearchPage() {
   useDocumentTitle('Search movies');
   const [params, setParams] = useSearchParams();
   const lists = useLists();
-  // Destination list lives in ?list= (set by "Add movies" on a list page, or by the selector).
-  // Falls back to the first list. Selecting a list only updates the URL — it never adds a movie.
   const destination =
     lists.data?.find((l) => l.id === params.get('list')) ?? lists.data?.[0] ?? null;
   const selectDestination = (listId: string) =>
@@ -42,8 +40,6 @@ export function SearchPage() {
   const [selected, setSelected] = useState<MovieSummary | null>(null);
   const query = useDebouncedValue(input.trim(), 300);
 
-  // Two-way sync between the text field and ?q=. `lastSyncedQuery` tells our own URL
-  // writes apart from external navigation (sidebar link, back/forward button).
   const lastSyncedQuery = useRef(urlQuery);
   useEffect(() => {
     if (urlQuery !== lastSyncedQuery.current) {
@@ -110,7 +106,6 @@ export function SearchPage() {
         )}
       </Stack>
 
-      {/* Polite live region so result counts are announced without stealing focus. */}
       <Typography aria-live="polite" color="text.secondary" sx={{ mb: 2, minHeight: '1.6em' }}>
         {tooShort
           ? `Type at least ${MIN_QUERY_LENGTH} characters to search.`

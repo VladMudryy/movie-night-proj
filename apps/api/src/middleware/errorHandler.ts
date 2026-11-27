@@ -7,7 +7,6 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
   res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } });
 };
 
-// Single place that turns errors into the API error envelope.
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof AppError) {
     res.status(err.status).json({
@@ -27,7 +26,6 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return;
   }
 
-  // body-parser errors (malformed JSON, payload too large) carry a status
   const status = typeof err?.status === 'number' && err.status < 500 ? err.status : 500;
   if (status < 500) {
     res.status(status).json({ error: { code: 'BAD_REQUEST', message: 'Malformed request' } });

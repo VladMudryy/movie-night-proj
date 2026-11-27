@@ -14,7 +14,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Thin fetch wrapper: same-origin cookies, JSON in/out, typed errors. */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set('Content-Type', 'application/json');
@@ -24,7 +23,6 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   try {
     res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' });
   } catch (err) {
-    // Cancellation (e.g. React Query aborting an outdated search) is not a network failure.
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Check your connection.');
   }

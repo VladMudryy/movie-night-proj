@@ -14,7 +14,6 @@ import { safeNext } from './safeNext';
 
 type Field = 'displayName' | 'email' | 'password';
 
-/** Maps the API's validation details ([{ path, message }]) to per-field messages. */
 function fieldErrors(error: unknown): Partial<Record<Field, string>> {
   if (!(error instanceof ApiError) || !Array.isArray(error.details)) return {};
   const out: Partial<Record<Field, string>> = {};

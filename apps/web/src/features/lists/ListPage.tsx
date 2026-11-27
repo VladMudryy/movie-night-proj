@@ -26,6 +26,7 @@ import {
   DEFAULT_FILTERS,
   filterOptions,
   parseFilters,
+  pickRandom,
   writeFilters,
   type ListFilters,
 } from './listFilters';
@@ -52,7 +53,6 @@ export function ListPage() {
       </Alert>
     );
   }
-  // key: reset local dialog state when switching lists
   return <ListView key={list.data.id} list={list.data} />;
 }
 
@@ -65,7 +65,6 @@ function ListView({ list }: { list: ListDetail }) {
   const removeMovie = useRemoveMovie(list.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toRemove, setToRemove] = useState<ListEntry | null>(null);
-  // Details dialog: opened from a card title, or by "Pick for me" (pick = true).
   const [dialog, setDialog] = useState<{ movieId: string; pick: boolean } | null>(null);
 
   const [params, setParams] = useSearchParams();
@@ -74,16 +73,13 @@ function ListView({ list }: { list: ListDetail }) {
     setParams((prev) => writeFilters(prev, next), { replace: true });
   const all = entries.data ?? [];
   const visible = applyFilters(all, filters);
-  // Looked up from the query cache, so the dialog reflects watched toggles immediately.
   const dialogEntry = dialog ? all.find((e) => e.movie.id === dialog.movieId) : undefined;
 
-  /** Random pick from what is currently shown (filters applied); avoids repeating the current pick. */
-  const pickCandidates = visible.filter((e) => e.movie.id !== dialog?.movieId);
   const pick = () => {
-    const pool = pickCandidates.length > 0 ? pickCandidates : visible;
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    const chosen = pickRandom(visible, dialog?.movieId ?? null);
     if (chosen) setDialog({ movieId: chosen.movie.id, pick: true });
   };
+  const canPickAgain = visible.some((e) => e.movie.id !== dialog?.movieId);
 
   const addedBy = (entry: ListEntry) =>
     entry.addedBy?.id === me.data?.id ? 'you' : (entry.addedBy?.displayName ?? 'a former member');
@@ -234,11 +230,7 @@ function ListView({ list }: { list: ListDetail }) {
           dialogEntry && (
             <>
               {dialog?.pick && (
-                <Button
-                  startIcon={<CasinoIcon />}
-                  disabled={pickCandidates.length === 0}
-                  onClick={pick}
-                >
+                <Button startIcon={<CasinoIcon />} disabled={!canPickAgain} onClick={pick}>
                   Pick again
                 </Button>
               )}

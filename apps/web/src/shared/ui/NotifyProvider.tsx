@@ -9,7 +9,6 @@ interface Message {
   severity: NotifySeverity;
 }
 
-/** One app-wide snackbar. Alert gives role="alert"/"status" so messages are announced. */
 export function NotifyProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<Message | null>(null);
   const notify = useCallback((text: string, severity: NotifySeverity = 'success') => {

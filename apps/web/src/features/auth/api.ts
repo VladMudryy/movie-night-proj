@@ -4,7 +4,6 @@ import type { User } from '../../shared/api/types';
 
 export const ME_QUERY_KEY = ['me'] as const;
 
-/** Current user, or null when logged out. */
 export function useMe() {
   return useQuery<User | null>({
     queryKey: ME_QUERY_KEY,
@@ -34,7 +33,6 @@ function useAuthMutation<TInput>(path: string) {
     mutationFn: (input: TInput) =>
       apiFetch<{ user: User }>(path, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: ({ user }) => {
-      // Drop any data cached for a previous user before showing the new one.
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== ME_QUERY_KEY[0] });
       queryClient.setQueryData(ME_QUERY_KEY, user);
     },

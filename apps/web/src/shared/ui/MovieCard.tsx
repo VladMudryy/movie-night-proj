@@ -38,12 +38,9 @@ export function Rating({ movie }: { movie: Pick<MovieSummary, 'voteAverage' | 'v
 
 interface Props {
   movie: MovieSummary;
-  /** Heading level for the title, so cards fit the page outline (h2 on list/search pages). */
   headingComponent?: ElementType;
-  /** Extra details below the metadata (e.g. "Added by …"). */
   meta?: ReactNode;
   actions?: ReactNode;
-  /** Makes the title a button that opens the details dialog. */
   onOpenDetails?: () => void;
 }
 
@@ -69,7 +66,6 @@ export function MovieCard({ movie, headingComponent = 'h2', meta, actions, onOpe
         sx={{ aspectRatio: '2 / 3', bgcolor: 'grey.200', display: 'grid', placeItems: 'center' }}
       >
         {movie.posterPath ? (
-          // Decorative: the title is right below as a heading.
           <Box
             component="img"
             src={`${POSTER_BASE}${movie.posterPath}`}
@@ -88,7 +84,6 @@ export function MovieCard({ movie, headingComponent = 'h2', meta, actions, onOpe
           sx={{ lineHeight: 1.3, mb: 0.5, fontWeight: 700 }}
         >
           {onOpenDetails ? (
-            // A real <button> inside the heading: keyboard and screen readers get "Title, button".
             <Link
               component="button"
               color="inherit"
@@ -120,7 +115,6 @@ export function MovieCard({ movie, headingComponent = 'h2', meta, actions, onOpe
   );
 }
 
-/** Responsive card grid: large cards on laptops, reflows down to one column. */
 export function MovieGrid({ children, label }: { children: ReactNode; label: string }) {
   return (
     <Box

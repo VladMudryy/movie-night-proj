@@ -14,7 +14,6 @@ function shutdown(signal: string) {
     await closeDb();
     process.exit(0);
   });
-  // Force exit if connections do not drain in time.
   setTimeout(() => process.exit(1), 10_000).unref();
 }
 

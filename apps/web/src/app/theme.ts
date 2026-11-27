@@ -1,12 +1,10 @@
 import { createTheme } from '@mui/material/styles';
 
-// Accessibility-first theme: the brief's user has poor eyesight and prefers a laptop.
-// Larger base type, AA+ contrast colours, generous targets and a strong focus ring.
 export const theme = createTheme({
   palette: {
     mode: 'light',
-    primary: { main: '#1a237e' }, // indigo 900 — 14:1 on white
-    secondary: { main: '#00695c' }, // teal 800 — 6.4:1 on white
+    primary: { main: '#1a237e' },
+    secondary: { main: '#00695c' },
     error: { main: '#b71c1c' },
     background: { default: '#f7f7fa', paper: '#ffffff' },
     text: { primary: '#121212', secondary: '#424242' },

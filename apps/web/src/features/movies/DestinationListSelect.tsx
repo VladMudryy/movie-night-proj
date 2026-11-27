@@ -7,7 +7,6 @@ interface Props {
   onChange: (listId: string) => void;
 }
 
-/** Picks where "Add to …" buttons add movies. Changing it never adds anything by itself. */
 export function DestinationListSelect({ lists, value, onChange }: Props) {
   return (
     <TextField
@@ -17,7 +16,6 @@ export function DestinationListSelect({ lists, value, onChange }: Props) {
       onChange={(e) => onChange(e.target.value)}
       helperText="Choose a list, then press “Add to …” on a movie."
       sx={{ minWidth: { sm: 320 } }}
-      // Native <select>: best keyboard and screen-reader support, large hit area.
       slotProps={{ select: { native: true } }}
     >
       {lists.map((l) => (

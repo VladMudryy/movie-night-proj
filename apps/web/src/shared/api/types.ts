@@ -1,4 +1,3 @@
-// DTOs mirrored from the API (kept small and duplicated on purpose; see docs/decisions.md).
 export interface User {
   id: string;
   email: string;
@@ -34,7 +33,6 @@ export interface MovieSummary {
   genres: string[];
 }
 
-/** A movie stored locally (has our own id). */
 export interface Movie extends MovieSummary {
   id: string;
 }
@@ -53,4 +51,14 @@ export interface Paginated<T> {
   totalPages: number;
   totalResults: number;
   results: T[];
+}
+
+export interface Review {
+  id: string;
+  author: string;
+  rating: number | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  content: string;
+  url: string | null;
 }

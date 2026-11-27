@@ -4,7 +4,6 @@ import { FullPageSpinner } from '../../shared/ui/FullPageSpinner';
 import { useMe } from './api';
 import { safeNext } from './safeNext';
 
-/** Protected area: sends guests to /login, remembering where they were going. */
 export function RequireAuth() {
   const me = useMe();
   const location = useLocation();
@@ -18,7 +17,6 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-/** Login/register: already-authenticated users go straight to their destination. */
 export function GuestOnly() {
   const me = useMe();
   const [params] = useSearchParams();

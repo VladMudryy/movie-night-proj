@@ -40,7 +40,6 @@ export const addMovie: RequestHandler = async (req, res) => {
   res.status(201).json(await listsService.addMovie(listId, userId, tmdbId));
 };
 
-/** A malformed movie id is just a movie that is not in the list. */
 function movieIdParam(req: Parameters<RequestHandler>[0]): string {
   const parsed = movieParamsSchema.safeParse(req.params);
   if (!parsed.success) throw notFound('This movie is not in the list', 'MOVIE_NOT_IN_LIST');

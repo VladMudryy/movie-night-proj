@@ -3,7 +3,6 @@ import { prisma } from '../../lib/db.js';
 
 export const healthRouter = Router();
 
-// Liveness + DB readiness. Deliberately does not call TMDB.
 healthRouter.get('/', async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;

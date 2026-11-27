@@ -5,11 +5,12 @@ import { AppError } from '../../lib/errors.js';
 import type { MovieSummary } from './movies.types.js';
 
 export interface MovieDto extends MovieSummary {
-  /** Local id (used in list routes); tmdbId identifies the movie externally. */
   id: string;
 }
 
 export const searchMovies = (query: string, page: number) => tmdb.searchMovies(query, page);
+
+export const getReviews = (tmdbId: number, page: number) => tmdb.getMovieReviews(tmdbId, page);
 
 function toRow(m: MovieSummary) {
   return {
@@ -40,17 +41,9 @@ export function toMovieDto(row: Movie): MovieDto {
   };
 }
 
-/**
- * Returns the local movie row for a TMDB id, refreshing metadata from TMDB.
- * Metadata always comes from TMDB on the server — never from the client.
- * If TMDB is unavailable but we already know the movie, the stored copy is used.
- */
 export async function ensureMovie(tmdbId: number): Promise<Movie> {
   try {
     const data = toRow(await tmdb.getMovie(tmdbId));
-    // Race-safe: Prisma compiles this to a native INSERT … ON CONFLICT ("tmdb_id") DO UPDATE
-    // (single unique field in `where`, same value in `create`, no nested writes — keep it so).
-    // Covered by tests/concurrency.test.ts. The TMDB call above runs outside any transaction.
     return await prisma.movie.upsert({
       where: { tmdbId },
       create: { tmdbId, ...data },

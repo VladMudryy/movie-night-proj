@@ -1,6 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../src/config/env.js';
-import { getMovie, resetGenreCache, searchMovies } from '../src/integrations/tmdb/client.js';
+import {
+  getMovie,
+  getMovieReviews,
+  resetGenreCache,
+  searchMovies,
+} from '../src/integrations/tmdb/client.js';
+import { normalizeReviewContent, REVIEW_MAX_LENGTH } from '../src/integrations/tmdb/mapper.js';
 import { closeDb } from '../src/lib/db.js';
 
 afterAll(closeDb);
@@ -15,7 +21,6 @@ const genreList = {
   ],
 };
 
-/** Routes stubbed fetch calls by TMDB path. */
 function stubTmdb(routes: Record<string, () => Response | Promise<Response>>) {
   const fetchMock = vi.fn(async (input: URL | string) => {
     const url = new URL(String(input));
@@ -125,6 +130,136 @@ describe('TMDB client — mapping', () => {
     await searchMovies('b', 1);
     const genreCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('/genre/'));
     expect(genreCalls).toHaveLength(1);
+  });
+});
+
+describe('TMDB client — reviews', () => {
+  const review = (overrides: Record<string, unknown> = {}) => ({
+    id: 'r1',
+    author: 'janec',
+    author_details: { name: 'Jane Critic', username: 'janec', avatar_path: '/a.jpg', rating: 8 },
+    content: 'Great.',
+    created_at: '2015-01-02T10:00:00.000Z',
+    updated_at: '2015-01-03T10:00:00.000Z',
+    url: 'https://www.themoviedb.org/review/r1',
+    iso_639_1: 'en',
+    ...overrides,
+  });
+
+  it('maps reviews to our shape and requests the right page', async () => {
+    const fetchMock = stubTmdb({
+      '/movie/157336/reviews': () =>
+        json({ id: 157336, page: 2, total_pages: 700, total_results: 3, results: [review()] }),
+    });
+
+    const page = await getMovieReviews(157336, 2);
+
+    expect(page).toEqual({
+      page: 2,
+      totalPages: 500,
+      totalResults: 3,
+      results: [
+        {
+          id: 'r1',
+          author: 'Jane Critic',
+          rating: 8,
+          createdAt: '2015-01-02T10:00:00.000Z',
+          updatedAt: '2015-01-03T10:00:00.000Z',
+          content: 'Great.',
+          url: 'https://www.themoviedb.org/review/r1',
+        },
+      ],
+    });
+    expect(new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get('page')).toBe('2');
+  });
+
+  it('falls back sensibly for missing author name, rating and dates', async () => {
+    stubTmdb({
+      '/movie/1/reviews': () =>
+        json({
+          page: 1,
+          total_pages: 1,
+          total_results: 3,
+          results: [
+            review({ author_details: { name: '', username: 'janec', rating: null } }),
+            review({ id: 'r2', author: '', author_details: null, created_at: 'not a date' }),
+            review({ id: 'r3', author_details: { name: 'X', rating: 11 } }),
+          ],
+        }),
+    });
+    const { results } = await getMovieReviews(1, 1);
+    expect(results.map((r) => [r.author, r.rating, r.createdAt])).toEqual([
+      ['janec', null, '2015-01-02T10:00:00.000Z'],
+      ['Anonymous', null, null],
+      ['X', null, '2015-01-02T10:00:00.000Z'],
+    ]);
+  });
+
+  it('keeps markup as literal text, drops unsafe links and malformed or empty reviews', async () => {
+    const markup = '<script>alert(1)</script> **bold** <img src=x onerror=alert(1)>';
+    stubTmdb({
+      '/movie/1/reviews': () =>
+        json({
+          page: 1,
+          total_pages: 1,
+          total_results: 10,
+          results: [
+            review({ content: markup, url: 'javascript:alert(1)' }),
+            review({ id: 'r2', url: 'http://www.themoviedb.org/review/r2' }),
+            review({ id: 'r3', url: 'https://evil.example/themoviedb.org' }),
+            review({ id: 'r4', url: 'https://themoviedb.org.evil.example/review/r4' }),
+            review({ id: 'r5', url: 'https://evil-themoviedb.org/review/r5' }),
+            review({ id: 'r6', url: 'https://www.themoviedb.org@evil.example/review/r6' }),
+            review({ id: 'r7', url: 'https://evil.example/?next=www.themoviedb.org' }),
+            review({ id: 'r8', url: 'not a url' }),
+            review({ id: 'empty', content: '  \n\n ' }),
+            { id: 'malformed' },
+          ],
+        }),
+    });
+    const { results } = await getMovieReviews(1, 1);
+    expect(results.map((r) => r.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8']);
+    expect(results[0]).toMatchObject({ content: markup, url: null });
+    expect(results.every((r) => r.url === null)).toBe(true);
+  });
+
+  it('accepts https links on themoviedb.org and its subdomains', async () => {
+    stubTmdb({
+      '/movie/1/reviews': () =>
+        json({
+          page: 1,
+          total_pages: 1,
+          total_results: 2,
+          results: [
+            review({ url: 'https://themoviedb.org/review/r1' }),
+            review({ id: 'r2', url: 'https://www.themoviedb.org/review/r2' }),
+          ],
+        }),
+    });
+    const { results } = await getMovieReviews(1, 1);
+    expect(results.map((r) => r.url)).toEqual([
+      'https://themoviedb.org/review/r1',
+      'https://www.themoviedb.org/review/r2',
+    ]);
+  });
+
+  it('normalizes whitespace and caps very long content', () => {
+    expect(normalizeReviewContent('  Line one  \r\n\r\n\r\n\r\nLine two\t\r\nend  ')).toBe(
+      'Line one\n\nLine two\nend',
+    );
+    const long = normalizeReviewContent('word '.repeat(REVIEW_MAX_LENGTH));
+    expect(long.length).toBeLessThanOrEqual(REVIEW_MAX_LENGTH + 1);
+    expect(long.endsWith('…')).toBe(true);
+  });
+
+  it('maps TMDB failures like every other call', async () => {
+    stubTmdb({ '/movie/1/reviews': () => json({}, 404) });
+    await expect(getMovieReviews(1, 1)).rejects.toMatchObject({ code: 'MOVIE_NOT_FOUND' });
+    stubTmdb({ '/movie/1/reviews': () => json({}, 500) });
+    await expect(getMovieReviews(1, 1)).rejects.toMatchObject({
+      status: 503,
+      code: 'EXTERNAL_SERVICE_UNAVAILABLE',
+    });
   });
 });
 

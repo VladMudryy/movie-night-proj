@@ -12,11 +12,9 @@ import { healthRouter } from './modules/health/health.routes.js';
 import { listsRouter } from './modules/lists/lists.routes.js';
 import { moviesRouter } from './modules/movies/movies.routes.js';
 
-// Compiled SPA location: apps/web/dist relative to apps/api/{src,dist}.
 const WEB_DIST = path.resolve(import.meta.dirname, '../../web/dist');
 
 export interface AppOptions {
-  /** Max auth attempts per IP per 15 min (defaults to AUTH_RATE_LIMIT_MAX). */
   authRateLimit?: number;
 }
 
@@ -24,7 +22,6 @@ export function createApp(options: AppOptions = {}) {
   const app = express();
 
   app.disable('x-powered-by');
-  // Render (and most PaaS) terminate TLS at a proxy; needed for Secure cookies and req.ip.
   app.set('trust proxy', 1);
 
   app.use(
@@ -42,7 +39,6 @@ export function createApp(options: AppOptions = {}) {
     pinoHttp({
       logger,
       autoLogging: { ignore: (req) => req.url === '/api/health' },
-      // Concise request logs: no headers/cookies; invitation tokens are stripped from URLs.
       serializers: {
         req: (req: { id: unknown; method: string; url: string }) => ({
           id: req.id,
@@ -56,7 +52,7 @@ export function createApp(options: AppOptions = {}) {
   app.use(express.json({ limit: '10kb' }));
 
   const api = express.Router();
-  api.use('/health', healthRouter); // before session: no DB session lookup for probes
+  api.use('/health', healthRouter);
   api.use(originCheck);
   api.use(createSessionMiddleware());
   api.use('/auth', createAuthRouter(options));
@@ -65,7 +61,6 @@ export function createApp(options: AppOptions = {}) {
   api.use(notFoundHandler);
   app.use('/api', api);
 
-  // Production: Express serves the compiled React app (same origin as the API).
   if (existsSync(WEB_DIST)) {
     app.use(express.static(WEB_DIST, { index: false, maxAge: '1h' }));
     app.get('/{*splat}', (_req, res) => {

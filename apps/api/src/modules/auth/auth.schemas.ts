@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
-// Upper bound protects the server from hashing huge inputs (hash-DoS).
 const password = z.string().min(8, 'Password must be at least 8 characters').max(128);
 
 export const registerSchema = z.strictObject({

@@ -21,12 +21,10 @@ export const forbidden = (message = 'You do not have permission to do this') =>
 export const unauthenticated = () =>
   new AppError(401, 'UNAUTHENTICATED', 'Please log in to continue');
 
-/** Postgres unique-constraint violation surfaced by Prisma (race-safe duplicate detection). */
 export function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
 
-/** Prisma "record to update/delete not found". */
 export function isRecordNotFound(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025';
 }
