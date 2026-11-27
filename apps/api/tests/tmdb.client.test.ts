@@ -3,6 +3,7 @@ import { env } from '../src/config/env.js';
 import {
   getMovie,
   getMovieReviews,
+  parseRetryAfter,
   resetGenreCache,
   searchMovies,
 } from '../src/integrations/tmdb/client.js';
@@ -266,7 +267,6 @@ describe('TMDB client — reviews', () => {
 describe('TMDB client — failure mapping', () => {
   it.each([
     ['a 500', () => json({}, 500)],
-    ['a 429 rate limit', () => json({}, 429)],
     ['a 401 bad token', () => json({}, 401)],
     ['an unexpected body', () => json({ nope: true })],
     ['a timeout', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
@@ -277,6 +277,33 @@ describe('TMDB client — failure mapping', () => {
       status: 503,
       code: 'EXTERNAL_SERVICE_UNAVAILABLE',
     });
+  });
+
+  it('turns a 429 into EXTERNAL_RATE_LIMITED and passes Retry-After on', async () => {
+    stubTmdb({
+      '/movie/1': () => new Response('{}', { status: 429, headers: { 'Retry-After': '12' } }),
+    });
+    await expect(getMovie(1)).rejects.toMatchObject({
+      status: 503,
+      code: 'EXTERNAL_RATE_LIMITED',
+      retryAfterSeconds: 12,
+    });
+    stubTmdb({ '/movie/1': () => json({}, 429) });
+    await expect(getMovie(1)).rejects.toMatchObject({
+      code: 'EXTERNAL_RATE_LIMITED',
+      retryAfterSeconds: undefined,
+    });
+  });
+
+  it('parses Retry-After as seconds or an HTTP date, clamped to 1–300 s', () => {
+    const now = Date.parse('2026-11-27T12:00:00Z');
+    expect(parseRetryAfter('7', now)).toBe(7);
+    expect(parseRetryAfter('0', now)).toBe(1);
+    expect(parseRetryAfter('99999', now)).toBe(300);
+    expect(parseRetryAfter('Fri, 27 Nov 2026 12:00:30 GMT', now)).toBe(30);
+    expect(parseRetryAfter('Fri, 27 Nov 2026 11:00:00 GMT', now)).toBeUndefined();
+    expect(parseRetryAfter('soon', now)).toBeUndefined();
+    expect(parseRetryAfter(null, now)).toBeUndefined();
   });
 
   it('turns a 404 into MOVIE_NOT_FOUND', async () => {

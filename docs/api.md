@@ -47,7 +47,7 @@ All errors share one envelope: `{ "error": { "code": string, "message": string, 
 | 410    | `INVITATION_EXPIRED`, `INVITATION_REVOKED`                                                                        |
 | 415    | `UNSUPPORTED_MEDIA_TYPE`                                                                                          |
 | 429    | `TOO_MANY_REQUESTS`                                                                                               |
-| 503    | `EXTERNAL_SERVICE_UNAVAILABLE`, `TMDB_NOT_CONFIGURED`                                                             |
+| 503    | `EXTERNAL_SERVICE_UNAVAILABLE`, `EXTERNAL_RATE_LIMITED`, `TMDB_NOT_CONFIGURED`                                    |
 
 ### Authorization
 
@@ -72,11 +72,12 @@ When a limit is exceeded the response is `429 TOO_MANY_REQUESTS`, with the stand
 
 TMDB is called only for search, reviews, and adding a movie to a list (to refresh its metadata). Each call has a 5 s timeout.
 
-| Situation                                                    | Response                                                                                       |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| TMDB returns 404 for a movie                                 | `404 MOVIE_NOT_FOUND`                                                                          |
-| Timeout, network error, 401, 429, 5xx or an invalid response | `503 EXTERNAL_SERVICE_UNAVAILABLE`. The server logs the exact cause; the token is never logged |
-| Server has no `TMDB_API_TOKEN`                               | `503 TMDB_NOT_CONFIGURED`                                                                      |
+| Situation                                               | Response                                                                                                                           |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| TMDB returns 404 for a movie                            | `404 MOVIE_NOT_FOUND`                                                                                                              |
+| Timeout, network error, 401, 5xx or an invalid response | `503 EXTERNAL_SERVICE_UNAVAILABLE`. The server logs the exact cause; the token is never logged                                     |
+| TMDB rate limit (429)                                   | `503 EXTERNAL_RATE_LIMITED`, with a `Retry-After` header (1–300 s) when TMDB sends one. The web app never retries it automatically |
+| Server has no `TMDB_API_TOKEN`                          | `503 TMDB_NOT_CONFIGURED`                                                                                                          |
 
 - Saved lists are read only from PostgreSQL, so they keep working during an outage.
 - Adding a movie that's already stored still works during an outage, using the stored copy; adding one we've never seen returns 503.

@@ -25,6 +25,7 @@ export function checkRegistration(
   }
   const expected = Buffer.from(sign(issuedAt));
   const given = Buffer.from(signature);
+  // Constant-time comparison: the signature can't be guessed byte by byte from response timing.
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return 'invalid_token';
   const age = now - Number(issuedAt);
   if (age < minFillMs) return 'too_fast';

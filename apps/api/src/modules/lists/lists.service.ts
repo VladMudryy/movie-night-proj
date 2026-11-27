@@ -119,6 +119,7 @@ export async function addMovie(
   const alreadyInList = () =>
     new AppError(409, 'ALREADY_IN_LIST', 'This movie is already in the list');
 
+  // Only saves a TMDB call. The (list_id, movie_id) primary key is the real duplicate guard.
   const existing = await prisma.listMovie.findFirst({ where: { listId, movie: { tmdbId } } });
   if (existing) throw alreadyInList();
 

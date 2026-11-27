@@ -38,6 +38,7 @@ export async function lockMembership(
   listId: string,
   userId: string,
 ): Promise<ListRole> {
+  // FOR SHARE conflicts with the DELETE that removes a member: a removal waits for this write, or this write sees the membership gone.
   const rows = await tx.$queryRaw<{ role: ListRole }[]>`
     SELECT role::text AS role FROM list_members
     WHERE list_id = ${listId}::uuid AND user_id = ${userId}::uuid

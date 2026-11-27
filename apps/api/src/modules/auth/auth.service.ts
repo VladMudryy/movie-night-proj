@@ -13,6 +13,7 @@ export interface PublicUser {
 
 const publicUserSelect = { id: true, email: true, displayName: true } as const;
 
+// Unknown emails are verified against this hash so response time doesn't reveal which accounts exist.
 let dummyHash: Promise<string> | undefined;
 const getDummyHash = () => (dummyHash ??= argon2.hash('timing-equaliser-not-a-password'));
 

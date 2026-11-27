@@ -52,6 +52,16 @@ describe('GET /api/movies/search', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('passes a TMDB rate limit on as 503 EXTERNAL_RATE_LIMITED with Retry-After', async () => {
+    const { agent } = await registeredClient(app);
+    vi.mocked(tmdb.searchMovies).mockRejectedValue(
+      new AppError(503, 'EXTERNAL_RATE_LIMITED', 'busy', undefined, 9),
+    );
+    const res = await agent.get('/api/movies/search?query=alien').expect(503);
+    expect(res.body.error.code).toBe('EXTERNAL_RATE_LIMITED');
+    expect(res.headers['retry-after']).toBe('9');
+  });
+
   it('surfaces TMDB outages as 503 with a friendly message', async () => {
     const { agent } = await registeredClient(app);
     vi.mocked(tmdb.searchMovies).mockRejectedValue(

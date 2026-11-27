@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, useInfiniteQuery } from '@tanstack/react-query';
-import { ApiError, apiFetch } from '../../shared/api/http';
+import { apiFetch } from '../../shared/api/http';
+import { retryUpTo } from '../../shared/api/retryPolicy';
 import type { MovieSummary, Paginated, Review } from '../../shared/api/types';
 
 export const MIN_QUERY_LENGTH = 2;
@@ -29,9 +30,7 @@ export function movieReviewsQuery(tmdbId: number) {
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
-    retry: (failureCount, error) =>
-      failureCount < 1 &&
-      !(error instanceof ApiError && (error.status < 500 || error.code === 'TMDB_NOT_CONFIGURED')),
+    retry: retryUpTo(1),
   });
 }
 

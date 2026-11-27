@@ -50,6 +50,7 @@ export async function createInvitation(listId: string, userId: string) {
   const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
 
   await prisma.$transaction(async (tx) => {
+    // Serialises link creation per list. NO KEY UPDATE, not UPDATE, so FK inserts (KEY SHARE on lists) are not blocked.
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM lists WHERE id = ${listId}::uuid FOR NO KEY UPDATE`;
     if (locked.length === 0) throw listNotFound();
@@ -110,6 +111,7 @@ export async function previewInvitation(token: string, userId: string) {
 export async function acceptInvitation(token: string, userId: string) {
   const tokenHash = tokenHashOrThrow(token);
   return prisma.$transaction(async (tx) => {
+    // FOR SHARE conflicts with the revoke UPDATE, so an accept never succeeds through a link revoked concurrently.
     const rows = await tx.$queryRaw<
       { list_id: string; expires_at: Date; revoked_at: Date | null }[]
     >`

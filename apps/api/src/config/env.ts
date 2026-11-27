@@ -10,6 +10,7 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
   REGISTER_MIN_FILL_MS: z.coerce.number().int().nonnegative().default(2000),
+  TMDB_API_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.themoviedb.org/3'),
   TMDB_API_TOKEN: z
     .string()
     .trim()

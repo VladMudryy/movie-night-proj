@@ -124,6 +124,7 @@ export function useSetWatched(listId: string) {
   });
 
   const toggle = (movieId: string, watched: boolean) => {
+    // One request per movie at a time: overlapping PATCHes could reach the database out of order.
     if (queryClient.isMutating({ mutationKey, predicate: isFor(movieId) }) > 0) return;
     mutation.mutate({ movieId, watched });
   };

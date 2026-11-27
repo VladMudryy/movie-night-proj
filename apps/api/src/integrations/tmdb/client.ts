@@ -11,7 +11,6 @@ import {
   tmdbSearchResponseSchema,
 } from './schemas.js';
 
-const BASE_URL = 'https://api.themoviedb.org/3';
 const TIMEOUT_MS = 5_000;
 const GENRE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -43,7 +42,7 @@ async function tmdbGet<S extends z.ZodType>(
     );
   }
 
-  const url = new URL(BASE_URL + path);
+  const url = new URL(env.TMDB_API_BASE_URL + path);
   url.searchParams.set('language', 'en-US');
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
 
@@ -68,7 +67,17 @@ async function tmdbGet<S extends z.ZodType>(
     if (res.status === 401) {
       logFailure('auth', { path, status: 401, hint: 'Check the TMDB_API_TOKEN configuration' });
     } else if (res.status === 429) {
+      const retryAfterSeconds = parseRetryAfter(res.headers.get('retry-after'));
       logFailure('rate_limited', { path, status: 429, retryAfter: res.headers.get('retry-after') });
+      throw new AppError(
+        503,
+        'EXTERNAL_RATE_LIMITED',
+        retryAfterSeconds
+          ? `The movie database is busy. Please try again in ${retryAfterSeconds} seconds.`
+          : 'The movie database is busy. Please try again in a moment.',
+        undefined,
+        retryAfterSeconds,
+      );
     } else {
       logFailure('upstream_error', { path, status: res.status });
     }
@@ -86,6 +95,16 @@ async function tmdbGet<S extends z.ZodType>(
     throw unavailable();
   }
   return parsed.data;
+}
+
+const RETRY_AFTER_MAX_SECONDS = 300;
+
+export function parseRetryAfter(header: string | null, now = Date.now()): number | undefined {
+  if (!header) return undefined;
+  const value = header.trim();
+  const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - now) / 1000);
+  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  return Math.min(Math.max(seconds, 1), RETRY_AFTER_MAX_SECONDS);
 }
 
 let genreCache: { map: Map<number, string>; expiresAt: number } | undefined;

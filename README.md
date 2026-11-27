@@ -48,6 +48,7 @@ npm run dev                   # API on :3000, web on http://localhost:5173 (prox
 | `SESSION_SECRET`          | yes      | Signs the session cookie, at least 32 characters                                                                                                  |
 | `APP_ORIGIN`              | yes      | Public origin the browser uses (`http://localhost:5173` in dev). Used for the CSRF origin check and invite links; `https` turns on Secure cookies |
 | `TMDB_API_TOKEN`          | no       | TMDB API Read Access Token. Without it the app runs, but search and reviews return `TMDB_NOT_CONFIGURED`                                          |
+| `TMDB_API_BASE_URL`       | no       | TMDB API base URL, default `https://api.themoviedb.org/3`. Only the end-to-end test changes it, pointing it at a local stub                       |
 | `NODE_ENV`                | no       | `development` / `production` / `test`                                                                                                             |
 | `PORT`                    | no       | Default `3000`                                                                                                                                    |
 | `LOG_LEVEL`               | no       | pino level, default `info`                                                                                                                        |
@@ -110,7 +111,7 @@ Not implemented: renaming lists, ownership transfer, account deletion, real-time
 | Backend  | Node 24, Express 5, TypeScript 6, Zod 4, pino                                                                 |
 | Data     | PostgreSQL 17, Prisma 7 (`@prisma/adapter-pg`), `express-session` + `connect-pg-simple` on the same `pg` pool |
 | Security | argon2id, helmet (CSP, `no-referrer`), express-rate-limit, Origin-based CSRF check                            |
-| Quality  | Vitest, Supertest, ESLint (typescript-eslint, react-hooks, jsx-a11y), Prettier                                |
+| Quality  | Vitest, Supertest, Playwright, ESLint (typescript-eslint, react-hooks, jsx-a11y), Prettier                    |
 | Delivery | npm workspaces, multi-stage Dockerfile, Docker Compose, GitHub Actions, Render, Neon                          |
 
 ## Architecture
@@ -233,6 +234,7 @@ Outsiders get **404**, so a private list looks the same as a missing one. Member
 
 ```bash
 npm test               # API + web tests
+npm run test:e2e       # Playwright smoke test (one-time setup: npx playwright install chromium)
 npm run lint           # ESLint incl. jsx-a11y and frontend layer rules
 npm run typecheck
 npm run format:check
@@ -245,11 +247,14 @@ npm run build
   - concurrency: duplicate adds, a member removed while their add waits on TMDB, accept vs revoke, concurrent link creation
   - TMDB client mapping and error handling
   - log redaction of invite tokens
-- **Web** (`apps/web/src/**/*.test.ts`, Vitest): pure logic only. Covers filter/sort parsing and application, the random picker, review previews, and review pagination after a failed page.
+- **Web** (`apps/web/src/**/*.test.ts`, Vitest): pure logic only. Covers filter/sort parsing and application, the random picker, review previews, the retry policy, and review pagination after a failed page.
+- **End-to-end** (`e2e/`, Playwright): one smoke test runs the whole journey in Chromium: register, search, add, toggle watched, reload. It runs against the production build and a real PostgreSQL test database.
+  - TMDB is replaced by a small local stub (`e2e/tmdb-stub.mjs`, built from the demo fixture) through `TMDB_API_BASE_URL`, so the test never calls the real TMDB and needs no token.
+  - It uses the real 2-second registration minimum.
 - **Safety:** a guard refuses to run tests against any database that isn't local (or the CI service) or whose name doesn't end in `_test`. `fetch` is stubbed to throw, so no test can call TMDB.
-- **CI** (`.github/workflows/ci.yml`): on every push to `main` and every PR, runs format check → lint → typecheck → tests (Postgres service container) → build, plus a Docker image build.
+- **CI** (`.github/workflows/ci.yml`): on every push to `main` and every PR, runs format check → lint → typecheck → tests (Postgres service container) → build, plus the Playwright smoke test and a Docker image build as separate jobs.
 
-At the time of writing: 145 API tests and 23 web tests, all passing. There are no component or end-to-end browser tests; UI flows were checked manually and with scripted headless-Chrome runs during development.
+At the time of writing: 147 API tests, 25 web tests and 1 end-to-end smoke test, all passing. Beyond the smoke test, UI flows were checked manually and with scripted headless-Chrome runs during development.
 
 ## Deployment (Render + Neon)
 
@@ -298,7 +303,7 @@ These are summarised from [`docs/decisions.md`](docs/decisions.md), which gives 
 - **Stale ratings:** movie metadata is persisted locally and refreshed from TMDB only when the movie is added to a list. Movies already in lists are never refreshed, so ratings can become stale; there is no periodic refresh. Reviews depend on TMDB coverage, which is thin for less-known titles.
 - **Invite links:** one unrevoked link per list. The raw link is shown only once and can't be retrieved later; there is no per-recipient invitation, ban list or ownership transfer.
 - **Not implemented:** list rename, account deletion, email verification, password reset.
-- **Testing gaps:** no component or end-to-end browser tests. No formal accessibility audit (axe or Lighthouse) and no WCAG conformance claim; the measures listed above were applied and checked manually.
+- **Testing gaps:** no component tests and only one end-to-end smoke test (collaboration and invitations are covered by API tests, not in the browser). No formal accessibility audit (axe or Lighthouse) and no WCAG conformance claim; the measures listed above were applied and checked manually.
 - **Bundle size:** the JS bundle is ~650 kB (~200 kB gzipped) with no route-level code splitting yet.
 - **Shared types:** API DTO types are duplicated in the web app instead of coming from a shared package.
 

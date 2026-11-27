@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../shared/api/http';
+import { retryUpTo } from '../shared/api/retryPolicy';
 import { ME_QUERY_KEY } from '../features/auth/api';
 
 function handleUnauthenticated(error: unknown) {
@@ -14,9 +15,7 @@ export const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: (failureCount, error) =>
-        !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
-        failureCount < 2,
+      retry: retryUpTo(2),
     },
   },
 });

@@ -19,7 +19,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/api/**/*.ts', '*.js'],
+    files: ['apps/api/**/*.ts', '*.js', 'e2e/**/*.{ts,mjs}', 'playwright.config.ts'],
     languageOptions: { globals: globals.node },
   },
   {

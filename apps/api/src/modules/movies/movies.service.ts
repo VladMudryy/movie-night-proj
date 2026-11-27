@@ -44,6 +44,7 @@ export function toMovieDto(row: Movie): MovieDto {
 export async function ensureMovie(tmdbId: number): Promise<Movie> {
   try {
     const data = toRow(await tmdb.getMovie(tmdbId));
+    // TMDB runs before, never inside, a transaction. This upsert compiles to INSERT … ON CONFLICT (tmdb_id), so concurrent first adds are race-safe.
     return await prisma.movie.upsert({
       where: { tmdbId },
       create: { tmdbId, ...data },

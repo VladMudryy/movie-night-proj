@@ -75,7 +75,13 @@ Registration creates the user, "My watchlist" and the OWNER membership in one tr
 
 Responses are mapped to our own `MovieSummary` shape. TMDB's 0-vote "0.0" average becomes `null` ("not rated"). Search and reviews are authenticated, so the server isn't an open proxy for our TMDB quota.
 
-Failures are logged with a stable `reason`: `timeout`, `network`, `auth`, `rate_limited`, `upstream_error` or `invalid_response`. Logs include the TMDB path but never the token or the user's search terms. There are no automatic retries; search is user-driven, and the UI offers Retry.
+Failures are logged with a stable `reason`: `timeout`, `network`, `auth`, `rate_limited`, `upstream_error` or `invalid_response`. Logs include the TMDB path but never the token or the user's search terms. **Retries happen in one place only:**
+
+- The server never retries TMDB.
+- The browser (React Query) retries transient `503 EXTERNAL_SERVICE_UNAVAILABLE` errors with exponential backoff: twice for queries, once for reviews. It never retries 4xx errors, `TMDB_NOT_CONFIGURED` or `EXTERNAL_RATE_LIMITED`.
+- A TMDB 429 becomes its own code and passes `Retry-After` on, clamped to 1–300 s, so a rate limit isn't made worse.
+- A circuit breaker and server-side jittered retries were considered and rejected for one instance and low traffic; they become worth it with several instances or a latency target.
+- Adding a movie still falls back to the stored copy on any 503.
 
 **Written reviews** are fetched on demand when a details dialog opens and are never stored. The mapper keeps only whitelisted fields:
 
