@@ -56,7 +56,13 @@ State-changing `/api` requests must carry `Origin == APP_ORIGIN` (or `Sec-Fetch-
 ## 9. List ownership lives in `list_members.role`
 
 One table answers "can this user access this list, and as what?" with a single primary-key lookup.
-A hand-written partial unique index (`UNIQUE (list_id) WHERE role = 'OWNER'`) enforces exactly one owner per list in the database.
+A hand-written partial unique index (`UNIQUE (list_id) WHERE role = 'OWNER'`) guarantees at most one owner per list. Every list has an owner because of the application:
+
+- lists are always created together with their OWNER row in one transaction;
+- the owner cannot leave (`OWNER_CANNOT_LEAVE`);
+- member removal only deletes `MEMBER` rows.
+
+The database alone does not prevent an ownerless list. If user deletion is ever added, it must delete or transfer that user's lists, because the membership cascade would otherwise leave them without an owner.
 Registration creates the user, "My watchlist" and the OWNER membership in one transaction.
 
 ## 10. TMDB integration behind one client module
@@ -67,14 +73,24 @@ Registration creates the user, "My watchlist" and the OWNER membership in one tr
 - Zod validation of responses, which are untrusted: malformed items are dropped, not fatal
 - an in-memory 24 h cache of genre names
 
-Responses are mapped to our own `MovieSummary` shape. TMDB's 0-vote "0.0" average becomes `null` ("not rated"). Search is authenticated, so the server isn't an open proxy for our TMDB quota.
+Responses are mapped to our own `MovieSummary` shape. TMDB's 0-vote "0.0" average becomes `null` ("not rated"). Search and reviews are authenticated, so the server isn't an open proxy for our TMDB quota.
+
+Failures are logged with a stable `reason`: `timeout`, `network`, `auth`, `rate_limited`, `upstream_error` or `invalid_response`. Logs include the TMDB path but never the token or the user's search terms. There are no automatic retries; search is user-driven, and the UI offers Retry.
+
+**Written reviews** are fetched on demand when a details dialog opens and are never stored. The mapper keeps only whitelisted fields:
+
+- `rating` becomes `null` if it is outside 0–10.
+- The review link is kept only if it is https and its parsed hostname is `themoviedb.org` or a subdomain of it. The check uses the parsed URL, not substring matching.
+- Content is tidied and capped at 20,000 characters.
+
+The text is shown as plain text: React escapes it, and nothing renders Markdown or HTML. `Cache-Control: no-store` keeps the browser's HTTP cache from competing with React Query, which caches reviews for 10 minutes.
 
 ## 11. Local movie metadata, contextual list entries
 
-- `movies` stores TMDB metadata once per movie (unique `tmdb_id`), refreshed whenever someone adds it. Metadata always comes from TMDB on the server, never from the client (only `tmdbId` is accepted).
+- `movies` stores TMDB metadata once per movie (unique `tmdb_id`). It is refreshed from TMDB every time the movie is added to a list. Metadata always comes from TMDB on the server, never from the client (only `tmdbId` is accepted).
 - `list_movies` (PK `list_id, movie_id`) is the duplicate guard and carries the per-list data: who added it, when, and watched status.
 - Saved lists are served purely from Postgres, so they keep working during TMDB outages. Adding a movie we already know also works during an outage, using the stored copy.
-- **Trade-off:** ratings can go stale. They're refreshed on add; a periodic refresh is future work.
+- **Trade-off:** movies already in lists are never refreshed, so ratings can become stale. A periodic refresh is future work.
 
 ## 12. Authorization middleware: 404 for outsiders, 403 for members
 
@@ -84,6 +100,8 @@ Responses are mapped to our own `MovieSummary` shape. TMDB's 0-vote "0.0" averag
 - Insufficient role → 403.
 
 Services additionally scope every query by `listId` (IDOR guard). An authorization-matrix test covers owner / member / outsider on every list route.
+
+The middleware check alone would leave a time-of-check/time-of-use gap: adding a movie waits up to 5 s on TMDB. Writes therefore re-check membership inside their transaction (see 15).
 
 ## 13. Tests never touch the network
 
@@ -104,3 +122,56 @@ Services additionally scope every query by `listId` (IDOR guard). An authorizati
   - `camelCase.ts` for pure logic, with a `*.test.ts` file next to it
 
   Revisit if a feature grows past roughly 15 files.
+
+## 15. Concurrency: database constraints first, locks where a check must hold
+
+- **Duplicates:** unique keys decide, not application pre-checks.
+  - `movies.tmdb_id`: the upsert compiles to `INSERT … ON CONFLICT`.
+  - `list_movies (list_id, movie_id)`: P2002 → 409.
+  - `list_members (list_id, user_id)`: accepting an invitation uses `ON CONFLICT DO NOTHING`, so it is safe to repeat.
+
+  A cheap pre-check only avoids pointless TMDB calls.
+
+- **External calls stay outside transactions.** The TMDB request finishes first; then a short transaction does the write. A slow third party never holds a database connection or lock.
+- **Membership vs. writes:** add, remove and watched writes run `SELECT … FROM list_members … FOR SHARE` inside their transaction before writing. Removing a member is a `DELETE` on that row, which needs a conflicting lock. So either the removal waits for the write to commit, or the write finds no membership and returns 404. A member removed while their request waits on TMDB can't modify the list afterwards.
+- **Invitations:**
+  - Creating a link locks the list row (`FOR NO KEY UPDATE`), revokes every unrevoked link (expired ones included) and inserts the new one, all in one transaction. A partial unique index (`WHERE revoked_at IS NULL`) guarantees at most one unrevoked invitation per list. Expiry is checked separately when a link is previewed or accepted.
+  - Accepting locks the invitation row `FOR SHARE` while checking it. Revoking updates that row, so accept and revoke are serialised.
+  - The two code paths lock different rows in compatible modes, so they can't deadlock.
+- **Tests:** these cases have deterministic tests. They hold TMDB on a promise gate, or hold a row lock from a separate connection, and check that the competing request waits or fails as designed.
+
+## 16. Invitations: one reusable, hashed, expiring link per list
+
+**The token:** 32 random bytes (base64url).
+
+- Only its SHA-256 hash is stored. With 256 bits of entropy a fast hash is enough; a slow password hash (argon2) adds nothing here.
+- The raw link is returned once and can't be retrieved later.
+- Links expire after 7 days. Creating a new link revokes the old one, and "Revoke link" disables it. People who already joined are unaffected.
+- Expired and revoked links get separate 410 codes so the page can explain which. Only someone holding a real token can learn that.
+
+**Token secrecy:** the preview is authenticated, the page uses `Referrer-Policy: no-referrer`, and request and error logs replace the token with `[token]`. That covers `/invite/…`, `/api/invitations/…` and the `next=` return URL, whether plain or percent-encoded (tested).
+
+**Not included:** per-recipient invites, a ban list and ownership transfer. Removed members can rejoin only with a valid link; the owner revokes the link to prevent that.
+
+## 17. Frontend state
+
+- **Server state:** TanStack Query. Query keys are owned by each feature's `api.ts`. Mutations invalidate exactly the affected keys: the list's entries plus the sidebar counts.
+- **Search:** an infinite query keyed by the trimmed query. Aborted requests are passed to `fetch`, so outdated searches are cancelled.
+- **Watched toggle:** optimistic. Only one request per movie can be in flight; the button reports itself as disabled (`aria-disabled`) without losing focus. On error only that entry is rolled back. The list is refetched after the last toggle settles, so the server stays the source of truth.
+- **URL state:** list filters and sort, the search query and the destination list. A view survives reloads and can be shared. Filter changes replace the history entry instead of adding one.
+- **Client-side filtering:** a list holds tens to hundreds of movies and is already fully loaded, so filtering on the server would add API surface without benefit. The URL format is the contract if filtering ever moves to the server.
+- **Explicit add:** choosing a destination list never triggers a mutation; only an "Add to …" button does. The "✓ In list" marker appears only when the destination's entries are loaded. A stale cache falls back to the server's 409, which then refreshes the cache.
+
+## 18. Accessibility
+
+The brief's user has poor eyesight and uses a laptop, so accessibility shaped the theme and the components:
+
+- **Theme:** 18 px body text, 44 px minimum targets, primary colours chosen for high contrast on white, a 3 px orange focus ring on `:focus-visible`, and `prefers-reduced-motion` respected.
+- **Semantics:**
+  - landmarks and a skip link; one `h1` per page and per-route `document.title`
+  - cards are `<article>` elements with a heading
+  - the watched toggle uses `aria-pressed`; menus and dialogs come from MUI (focus trap, Escape, focus returns to the trigger)
+  - live regions announce result counts and toasts
+  - native `<select>` elements are used for list and filter choices
+- **Clickable cards:** the title is a real button. A pseudo-element stretches its click area over the poster, so there is one Tab stop per card and no nested interactive elements.
+- **Checked by:** `eslint-plugin-jsx-a11y` in CI, plus manual keyboard and screen-size checks. No formal axe or Lighthouse audit was run and no WCAG conformance is claimed.
