@@ -1,10 +1,15 @@
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Route, Routes } from 'react-router';
-import { theme } from './theme';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { LoginPage } from '../features/auth/LoginPage';
+import { RegisterPage } from '../features/auth/RegisterPage';
+import { GuestOnly, RequireAuth } from '../features/auth/RouteGuards';
+import { HomeRedirect } from '../features/lists/HomeRedirect';
+import { ListPage } from '../features/lists/ListPage';
+import { AppLayout } from './AppLayout';
 import { queryClient } from './queryClient';
-import { HomePage } from './HomePage';
+import { theme } from './theme';
 
 export function App() {
   return (
@@ -13,7 +18,17 @@ export function App() {
         <CssBaseline />
         <BrowserRouter>
           <Routes>
-            <Route path="*" element={<HomePage />} />
+            <Route element={<GuestOnly />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+            </Route>
+            <Route element={<RequireAuth />}>
+              <Route element={<AppLayout />}>
+                <Route index element={<HomeRedirect />} />
+                <Route path="/lists/:listId" element={<ListPage />} />
+              </Route>
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
       </ThemeProvider>

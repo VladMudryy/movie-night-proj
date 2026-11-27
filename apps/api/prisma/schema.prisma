@@ -2,14 +2,61 @@
 // Connection URLs live in prisma.config.ts, not here.
 
 generator client {
-  provider               = "prisma-client"
-  output                 = "../src/generated/prisma"
-  moduleFormat           = "esm"
-  importFileExtension    = "js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(254) // normalised (trimmed, lower-cased) before insert
+  displayName  String   @map("display_name") @db.VarChar(50)
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships ListMember[]
+
+  @@map("users")
+}
+
+model List {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  members ListMember[]
+
+  @@map("lists")
+}
+
+enum ListRole {
+  OWNER
+  MEMBER
+
+  @@map("list_role")
+}
+
+// Single source of truth for list access. Owners are members with role OWNER.
+// "Exactly one owner per list" is enforced by a partial unique index (see migration SQL).
+model ListMember {
+  listId   String   @map("list_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  role     ListRole @default(MEMBER)
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  list List @relation(fields: [listId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([listId, userId])
+  @@index([userId]) // "lists I belong to" (sidebar)
+  @@map("list_members")
 }
 
 // Session store table used by connect-pg-simple (express-session).

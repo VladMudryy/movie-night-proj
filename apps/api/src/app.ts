@@ -4,13 +4,22 @@ import express from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { logger } from './lib/logger.js';
+import { createSessionMiddleware } from './lib/session.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { originCheck } from './middleware/originCheck.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { listsRouter } from './modules/lists/lists.routes.js';
 
 // Compiled SPA location: apps/web/dist relative to apps/api/{src,dist}.
 const WEB_DIST = path.resolve(import.meta.dirname, '../../web/dist');
 
-export function createApp() {
+export interface AppOptions {
+  /** Max auth attempts per IP per 15 min (defaults to AUTH_RATE_LIMIT_MAX). */
+  authRateLimit?: number;
+}
+
+export function createApp(options: AppOptions = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -28,11 +37,29 @@ export function createApp() {
       referrerPolicy: { policy: 'no-referrer' },
     }),
   );
-  app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // Concise request logs: no headers/cookies; invitation tokens are stripped from URLs.
+      serializers: {
+        req: (req: { id: unknown; method: string; url: string }) => ({
+          id: req.id,
+          method: req.method,
+          url: req.url.replace(/\/invitations\/[^/?]+/, '/invitations/[token]'),
+        }),
+        res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+      },
+    }),
+  );
   app.use(express.json({ limit: '10kb' }));
 
   const api = express.Router();
-  api.use('/health', healthRouter);
+  api.use('/health', healthRouter); // before session: no DB session lookup for probes
+  api.use(originCheck);
+  api.use(createSessionMiddleware());
+  api.use('/auth', createAuthRouter(options));
+  api.use('/lists', listsRouter);
   api.use(notFoundHandler);
   app.use('/api', api);
 

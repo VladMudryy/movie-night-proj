@@ -29,3 +29,32 @@ A transitive `effect` advisory in Prisma's config loader is resolved with an npm
 ## 5. Integration tests against a real Postgres
 
 Vitest + Supertest against `createApp()` and an isolated `movienight_test` database. The global setup applies migrations with the same `migrate deploy` used in production. External APIs are mocked.
+
+## 6. Server-side sessions, not JWT
+
+`express-session` + `connect-pg-simple`, sharing Prisma's `pg.Pool`. The `session` table is owned by Prisma migrations.
+
+- Cookie: `mn.sid`, `HttpOnly`, `SameSite=Lax`, `Secure` whenever `APP_ORIGIN` is https, 7-day sliding expiry.
+- The session ID is regenerated on login and register (prevents session fixation). Logout destroys the server-side row.
+
+**Why:** instant revocation, no tokens reachable from JS, and trivial on a same-origin app.
+**Trade-off:** a DB read per authenticated request (cacheable, or movable to Redis later).
+
+## 7. CSRF: Origin check + SameSite + JSON-only, no token library
+
+State-changing `/api` requests must carry `Origin == APP_ORIGIN` (or `Sec-Fetch-Site: same-origin` when Origin is absent), and bodies must be `application/json`. A cross-site HTML form can do neither.
+**Why:** OWASP-recognised defence that suits a same-origin JSON API. `csurf` is deprecated, and double-submit tokens add moving parts for no gain here.
+**Trade-off:** non-browser clients must send an `Origin` header.
+
+## 8. Credentials
+
+- Argon2id with library defaults (64 MiB, t=3, p=4).
+- Password length is 8–128; the upper bound limits hash-DoS.
+- Login returns one generic 401 and verifies against a dummy hash when the email is unknown, so timing doesn't reveal accounts.
+- Registration returns 409 for a taken email. That's a deliberate UX-over-enumeration trade-off, compensated by rate limiting: 10 attempts / 15 min / IP on login and register, with an in-memory store (single instance).
+
+## 9. List ownership lives in `list_members.role`
+
+One table answers "can this user access this list, and as what?" with a single primary-key lookup.
+A hand-written partial unique index (`UNIQUE (list_id) WHERE role = 'OWNER'`) enforces exactly one owner per list in the database.
+Registration creates the user, "My watchlist" and the OWNER membership in one transaction.
