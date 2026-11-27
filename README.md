@@ -304,22 +304,6 @@ These are summarised from [`docs/decisions.md`](docs/decisions.md), which gives 
 
 This project was built with an AI coding assistant (Claude, via Claude Code).
 
-**Human decisions:** the developer made and reviewed every decision. That includes:
-
-- scope and priorities: what was P0, dropping list rename
-- technology choices
-- rules that overrode the AI's first proposals:
-  - one invite link per list
-  - selecting a list must never add a movie
-  - reviews kept as plain text
-  - no code comments
-  - the frontend layering
-- requested reviews of concurrency, security and accessibility, phase by phase
-
-## AI usage disclosure
-
-This project was built with an AI coding assistant (Claude, via Claude Code).
-
 **Own decisions:**
 
 - Analysing the requirements and defining the product scope.
