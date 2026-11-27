@@ -8,6 +8,8 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
   APP_ORIGIN: z.url({ protocol: /^https?$/ }).transform((u) => new URL(u).origin),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+  REGISTER_MIN_FILL_MS: z.coerce.number().int().nonnegative().default(2000),
   TMDB_API_TOKEN: z
     .string()
     .trim()

@@ -29,10 +29,16 @@ export function newUser(
   };
 }
 
+export async function registerRequest(agent: ReturnType<typeof client>, body: object) {
+  const tokenRes = await agent.get('/api/auth/register-token').expect(200);
+  return agent.post('/api/auth/register').send({ ...body, formToken: tokenRes.body.token });
+}
+
 export async function registeredClient(app: Express, overrides = {}) {
   const agent = client(app);
   const user = newUser(overrides);
-  const res = await agent.post('/api/auth/register').send(user).expect(201);
+  const res = await registerRequest(agent, user);
+  if (res.status !== 201) throw new Error(`register failed: ${res.status}`);
   return { agent, user: { ...user, id: res.body.user.id as string } };
 }
 

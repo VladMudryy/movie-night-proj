@@ -14,5 +14,10 @@ export const loginSchema = z.strictObject({
   password: z.string().min(1).max(128),
 });
 
+export const registerRequestSchema = registerSchema.extend({
+  formToken: z.string().max(200).optional(),
+  website: z.string().max(500).optional(),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

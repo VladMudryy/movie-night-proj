@@ -19,6 +19,8 @@ const WEB_DIST = path.resolve(import.meta.dirname, '../../web/dist');
 
 export interface AppOptions {
   authRateLimit?: number;
+  registerRateLimit?: number;
+  registerMinFillMs?: number;
   inviteRateLimit?: number;
   logger?: Logger;
 }

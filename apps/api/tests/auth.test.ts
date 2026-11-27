@@ -1,8 +1,15 @@
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { closeDb, prisma } from '../src/lib/db.js';
-import { client, newUser, ORIGIN, registeredClient, resetDb } from './helpers/index.js';
+import {
+  client,
+  newUser,
+  ORIGIN,
+  registeredClient,
+  registerRequest,
+  resetDb,
+} from './helpers/index.js';
 
 // High limit for the shared app; the rate-limit test builds its own strict instance.
 const app = createApp({ authRateLimit: 1000 });
@@ -15,7 +22,8 @@ describe('POST /api/auth/register', () => {
     const agent = client(app);
     const input = newUser({ email: '  Alice@Example.COM ' });
 
-    const res = await agent.post('/api/auth/register').send(input).expect(201);
+    const res = await registerRequest(agent, input);
+    expect(res.status).toBe(201);
 
     expect(res.body.user).toEqual({
       id: expect.any(String),
@@ -43,7 +51,7 @@ describe('POST /api/auth/register', () => {
 
   it('stores an argon2id hash, never the password', async () => {
     const input = newUser();
-    await client(app).post('/api/auth/register').send(input).expect(201);
+    expect((await registerRequest(client(app), input)).status).toBe(201);
     const row = await prisma.user.findUniqueOrThrow({ where: { email: input.email } });
     expect(row.passwordHash).toMatch(/^\$argon2id\$/);
     expect(row.passwordHash).not.toContain(input.password);
@@ -51,12 +59,10 @@ describe('POST /api/auth/register', () => {
 
   it('rejects a duplicate email (case-insensitive) with 409 and creates nothing', async () => {
     const input = newUser({ email: 'dup@example.com' });
-    await client(app).post('/api/auth/register').send(input).expect(201);
+    expect((await registerRequest(client(app), input)).status).toBe(201);
 
-    const res = await client(app)
-      .post('/api/auth/register')
-      .send({ ...input, email: 'DUP@example.com' })
-      .expect(409);
+    const res = await registerRequest(client(app), { ...input, email: 'DUP@example.com' });
+    expect(res.status).toBe(409);
 
     expect(res.body.error.code).toBe('EMAIL_TAKEN');
     expect(await prisma.user.count()).toBe(1);
@@ -183,5 +189,80 @@ describe('CSRF origin check', () => {
       .send('email=a@example.com&password=whatever123')
       .expect(415);
     expect(res.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+  });
+});
+
+describe('registration bot protection', () => {
+  const strict = createApp({
+    authRateLimit: 1000,
+    registerRateLimit: 1000,
+    registerMinFillMs: 2000,
+  });
+  const tokenFor = async (agent: ReturnType<typeof client>) =>
+    (await agent.get('/api/auth/register-token').expect(200)).body.token as string;
+
+  afterEach(() => vi.useRealTimers());
+
+  it('issues an uncacheable signed form token', async () => {
+    const res = await client(strict).get('/api/auth/register-token').expect(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body.token).toMatch(/^\d+\.[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('accepts a human-paced submission', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const agent = client(strict);
+    const formToken = await tokenFor(agent);
+    vi.setSystemTime(Date.now() + 3000);
+    await agent
+      .post('/api/auth/register')
+      .send({ ...newUser(), formToken })
+      .expect(201);
+  });
+
+  it.each([
+    ['missing token', async () => ({})],
+    [
+      'tampered token',
+      async (t: string) => ({ formToken: `${t.split('.')[0]}.${'A'.repeat(43)}` }),
+    ],
+    ['filled honeypot', async (t: string) => ({ formToken: t, website: 'https://spam.example' })],
+  ])('rejects a %s without creating anything', async (_label, extra) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const agent = client(strict);
+    const token = await tokenFor(agent);
+    vi.setSystemTime(Date.now() + 3000);
+
+    const res = await agent
+      .post('/api/auth/register')
+      .send({ ...newUser(), ...(await extra(token)) })
+      .expect(400);
+
+    expect(res.body.error.code).toBe('REGISTRATION_REJECTED');
+    expect(await prisma.user.count()).toBe(0);
+  });
+
+  it('rejects submissions that are too fast or use an expired token', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const agent = client(strict);
+    const token = await tokenFor(agent);
+
+    const fast = await agent.post('/api/auth/register').send({ ...newUser(), formToken: token });
+    expect(fast.body.error.code).toBe('REGISTRATION_REJECTED');
+
+    vi.setSystemTime(Date.now() + 61 * 60 * 1000);
+    const late = await agent.post('/api/auth/register').send({ ...newUser(), formToken: token });
+    expect(late.body.error.code).toBe('REGISTRATION_REJECTED');
+    expect(await prisma.user.count()).toBe(0);
+  });
+
+  it('limits successful registrations per IP; failed attempts do not count', async () => {
+    const limited = createApp({ authRateLimit: 1000, registerRateLimit: 2 });
+    await client(limited).post('/api/auth/register').send({ email: 'bad' }).expect(400);
+    expect((await registerRequest(client(limited), newUser())).status).toBe(201);
+    expect((await registerRequest(client(limited), newUser())).status).toBe(201);
+    const blocked = await registerRequest(client(limited), newUser());
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('TOO_MANY_REQUESTS');
   });
 });

@@ -23,6 +23,8 @@ export default defineConfig({
       SESSION_SECRET: 'test-session-secret-at-least-32-characters-long',
       APP_ORIGIN: 'http://localhost:3000',
       TMDB_API_TOKEN: 'test-tmdb-token-not-real',
+      REGISTER_RATE_LIMIT_MAX: '1000',
+      REGISTER_MIN_FILL_MS: '0',
     },
   },
 });

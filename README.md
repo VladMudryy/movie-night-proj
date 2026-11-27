@@ -41,17 +41,19 @@ npm run dev                   # API on :3000, web on http://localhost:5173 (prox
 
 ### Environment variables
 
-| Variable              | Required | Description                                                                                                                                       |
-| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`        | yes      | PostgreSQL URL used at runtime (Neon: the **pooled** connection string)                                                                           |
-| `DIRECT_URL`          | prod     | Direct (non-pooled) URL used by `prisma migrate`; Neon needs it. Falls back to `DATABASE_URL`                                                     |
-| `SESSION_SECRET`      | yes      | Signs the session cookie, at least 32 characters                                                                                                  |
-| `APP_ORIGIN`          | yes      | Public origin the browser uses (`http://localhost:5173` in dev). Used for the CSRF origin check and invite links; `https` turns on Secure cookies |
-| `TMDB_API_TOKEN`      | no       | TMDB API Read Access Token. Without it the app runs, but search and reviews return `TMDB_NOT_CONFIGURED`                                          |
-| `NODE_ENV`            | no       | `development` / `production` / `test`                                                                                                             |
-| `PORT`                | no       | Default `3000`                                                                                                                                    |
-| `LOG_LEVEL`           | no       | pino level, default `info`                                                                                                                        |
-| `AUTH_RATE_LIMIT_MAX` | no       | Login/register attempts per IP per 15 min, default `10`                                                                                           |
+| Variable                  | Required | Description                                                                                                                                       |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`            | yes      | PostgreSQL URL used at runtime (Neon: the **pooled** connection string)                                                                           |
+| `DIRECT_URL`              | prod     | Direct (non-pooled) URL used by `prisma migrate`; Neon needs it. Falls back to `DATABASE_URL`                                                     |
+| `SESSION_SECRET`          | yes      | Signs the session cookie, at least 32 characters                                                                                                  |
+| `APP_ORIGIN`              | yes      | Public origin the browser uses (`http://localhost:5173` in dev). Used for the CSRF origin check and invite links; `https` turns on Secure cookies |
+| `TMDB_API_TOKEN`          | no       | TMDB API Read Access Token. Without it the app runs, but search and reviews return `TMDB_NOT_CONFIGURED`                                          |
+| `NODE_ENV`                | no       | `development` / `production` / `test`                                                                                                             |
+| `PORT`                    | no       | Default `3000`                                                                                                                                    |
+| `LOG_LEVEL`               | no       | pino level, default `info`                                                                                                                        |
+| `AUTH_RATE_LIMIT_MAX`     | no       | Login/register attempts per IP per 15 min, default `10`                                                                                           |
+| `REGISTER_RATE_LIMIT_MAX` | no       | Successful registrations per IP per hour, default `5`                                                                                             |
+| `REGISTER_MIN_FILL_MS`    | no       | Minimum time between loading and submitting the registration form, default `2000`                                                                 |
 
 The environment is validated with Zod at startup; the app exits with a readable message if a value is invalid.
 
@@ -73,7 +75,7 @@ The brief describes these problems:
 
 ## Features
 
-- **Accounts:** email + password registration (with a display name), login, logout, session persistence. Every new account gets a "My watchlist".
+- **Accounts:** email + password registration (with a display name), login, logout, session persistence. Every new account gets a "My watchlist". Registration has lightweight bot protection: a honeypot field, a minimum fill time and a per-IP signup limit.
 - **Lists:** create, view and delete (owner). The sidebar separates personal and shared lists.
 - **Search:** TMDB search with debounce and "Load more". Choose the destination list first, then press **Add**. Movies already in that list are marked.
 - **List view:**
@@ -247,7 +249,7 @@ npm run build
 - **Safety:** a guard refuses to run tests against any database that isn't local (or the CI service) or whose name doesn't end in `_test`. `fetch` is stubbed to throw, so no test can call TMDB.
 - **CI** (`.github/workflows/ci.yml`): on every push to `main` and every PR, runs format check → lint → typecheck → tests (Postgres service container) → build, plus a Docker image build.
 
-At the time of writing: 138 API tests and 23 web tests, all passing. There are no component or end-to-end browser tests; UI flows were checked manually and with scripted headless-Chrome runs during development.
+At the time of writing: 145 API tests and 23 web tests, all passing. There are no component or end-to-end browser tests; UI flows were checked manually and with scripted headless-Chrome runs during development.
 
 ## Deployment (Render + Neon)
 

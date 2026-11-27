@@ -51,7 +51,7 @@ State-changing `/api` requests must carry `Origin == APP_ORIGIN` (or `Sec-Fetch-
 - Argon2id with library defaults (64 MiB, t=3, p=4).
 - Password length is 8–128; the upper bound limits hash-DoS.
 - Login returns one generic 401 and verifies against a dummy hash when the email is unknown, so timing doesn't reveal accounts.
-- Registration returns 409 for a taken email. That's a deliberate UX-over-enumeration trade-off, compensated by rate limiting: 10 attempts / 15 min / IP on login and register, with an in-memory store (single instance).
+- Registration returns 409 for a taken email. That's a deliberate UX-over-enumeration trade-off, compensated by rate limiting: 10 attempts / 15 min / IP on login and register, with an in-memory store (single instance). Registration has extra bot protection (see 20).
 
 ## 9. List ownership lives in `list_members.role`
 
@@ -184,3 +184,19 @@ The brief's user has poor eyesight and uses a laptop, so accessibility shaped th
 - **Credentials:** one shared password, either generated and printed once or supplied via `SEED_DEMO_PASSWORD`. Only its argon2 hash is stored. The password never appears in the repository, docs or logs; it is shared privately.
 - **Idempotent:** it deletes the lists owned by demo users first, then the demo users (so no ownerless lists remain), then recreates everything in one transaction. Real users and their lists are untouched (tested).
 - **Not shipped:** the scripts live outside `src`, so they are not in the production image.
+
+## 20. Registration bot protection: honeypot, minimum fill time, per-IP signup limit
+
+Registration is open, so cheap scripted signups were the realistic threat: junk accounts filling the free-tier database. There are three layers, none of which needs a dependency or a third-party service:
+
+- **Honeypot:** a `website` field that people never see. It is visually hidden, `aria-hidden`, out of the Tab order and has autofill off. If it comes back filled, the request is rejected.
+- **Minimum fill time:** `GET /api/auth/register-token` returns `issuedAt.HMAC(SESSION_SECRET, issuedAt)`. Registration must arrive between 2 s and 1 h after that time. The token is stateless (nothing stored) and checked with a constant-time comparison.
+- **Signup limit:** at most 5 successful registrations per IP per hour (`skipFailedRequests`). It comes on top of the existing 10-attempts-per-15-minutes limit, so failed attempts are capped too.
+- **Rejections:** every failure returns the same `400 REGISTRATION_REJECTED`. Only the reason (`honeypot`, `too_fast`, `expired`, `invalid_token`) is logged, never the submitted data.
+
+**Limits:**
+
+- A token can be reused within its hour, and a bot driving a real browser passes the first two checks. Against those, the per-IP limit is the remaining defence.
+- Users sharing an IP (an office, for example) share the signup limit.
+
+**Next step if abuse appears:** Cloudflare Turnstile, chosen because its challenge is usually invisible. An image CAPTCHA would hurt the low-vision user the brief describes. Email verification would be the step after that.

@@ -1,14 +1,17 @@
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../shared/api/http';
 import { useDocumentTitle } from '../../shared/hooks/useDocumentTitle';
-import { useRegister } from '../../features/auth/api';
+import { REGISTER_TOKEN_KEY, useRegister, useRegisterToken } from '../../features/auth/api';
+import { visuallyHidden } from '../../shared/lib/visuallyHidden';
 import { AuthLayout } from './AuthLayout';
 import { safeNext } from '../../features/auth/safeNext';
 
@@ -32,6 +35,9 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const register = useRegister();
   const [form, setForm] = useState({ displayName: '', email: '', password: '' });
+  const [website, setWebsite] = useState('');
+  const formToken = useRegisterToken();
+  const queryClient = useQueryClient();
   const errors = fieldErrors(register.error);
 
   const update = (field: Field) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -39,13 +45,40 @@ export function RegisterPage() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    register.mutate(form, { onSuccess: () => navigate(next, { replace: true }) });
+    register.mutate(
+      { ...form, website, formToken: formToken.data },
+      {
+        onSuccess: () => navigate(next, { replace: true }),
+        onError: (err) => {
+          if (err instanceof ApiError && err.code === 'REGISTRATION_REJECTED') {
+            void queryClient.invalidateQueries({ queryKey: REGISTER_TOKEN_KEY });
+          }
+        },
+      },
+    );
   };
 
   return (
     <AuthLayout title="Create your account">
       <Stack component="form" spacing={3} onSubmit={onSubmit} noValidate>
         {register.isError && <Alert severity="error">{register.error.message}</Alert>}
+        {formToken.isError && (
+          <Alert severity="error">
+            Registration is unavailable right now. Check your connection and reload the page.
+          </Alert>
+        )}
+        <Box aria-hidden sx={visuallyHidden}>
+          <label htmlFor="register-website">Leave this field empty</label>
+          <input
+            id="register-website"
+            name="website"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={website}
+            onChange={(e) => setWebsite(e.target.value)}
+          />
+        </Box>
         <TextField
           label="Your name"
           helperText={errors.displayName ?? 'Shown to people you share lists with'}
@@ -80,7 +113,13 @@ export function RegisterPage() {
           fullWidth
           slotProps={{ htmlInput: { maxLength: 128 } }}
         />
-        <Button type="submit" variant="contained" size="large" loading={register.isPending}>
+        <Button
+          type="submit"
+          variant="contained"
+          size="large"
+          loading={register.isPending}
+          disabled={!formToken.data}
+        >
           Create account
         </Button>
         <Typography>

@@ -25,6 +25,21 @@ export interface LoginInput {
 }
 export interface RegisterInput extends LoginInput {
   displayName: string;
+  formToken?: string;
+  website?: string;
+}
+
+export const REGISTER_TOKEN_KEY = ['auth', 'registerToken'] as const;
+
+export function useRegisterToken() {
+  return useQuery({
+    queryKey: REGISTER_TOKEN_KEY,
+    queryFn: async () => (await apiFetch<{ token: string }>('/auth/register-token')).token,
+    staleTime: 30 * 60_000,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
 }
 
 function useAuthMutation<TInput>(path: string) {

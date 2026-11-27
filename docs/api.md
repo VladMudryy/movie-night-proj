@@ -8,7 +8,7 @@ Base path: `/api`. JSON in, JSON out. The same server also serves the web app, s
 
 - Session cookie `mn.sid`: `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_ORIGIN` is https. It has a 7-day sliding expiry.
 - `register` and `login` create a fresh session ID; `logout` destroys the session on the server.
-- `GET /api/health` and `POST /api/auth/register|login|logout` are public. Every other endpoint requires an authenticated session; without one the response is `401 UNAUTHENTICATED`. Logout always returns 204, so it is safe to repeat.
+- `GET /api/health`, `GET /api/auth/register-token` and `POST /api/auth/register|login|logout` are public. Every other endpoint requires an authenticated session; without one the response is `401 UNAUTHENTICATED`. Logout always returns 204, so it is safe to repeat.
 
 ### CSRF and content type
 
@@ -39,7 +39,7 @@ All errors share one envelope: `{ "error": { "code": string, "message": string, 
 
 | Status | Codes                                                                                                             |
 | ------ | ----------------------------------------------------------------------------------------------------------------- |
-| 400    | `VALIDATION_ERROR`, `BAD_REQUEST` (malformed JSON)                                                                |
+| 400    | `VALIDATION_ERROR`, `BAD_REQUEST` (malformed JSON), `REGISTRATION_REJECTED`                                       |
 | 401    | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`                                                                          |
 | 403    | `CSRF_REJECTED`, `FORBIDDEN`, `OWNER_CANNOT_LEAVE`                                                                |
 | 404    | `NOT_FOUND`, `LIST_NOT_FOUND`, `MOVIE_NOT_FOUND`, `MOVIE_NOT_IN_LIST`, `MEMBER_NOT_FOUND`, `INVITATION_NOT_FOUND` |
@@ -60,10 +60,11 @@ Writes re-check membership under a row lock inside their transaction, so a membe
 
 ### Rate limits
 
-| Scope                                | Limit                                                   | Key     |
-| ------------------------------------ | ------------------------------------------------------- | ------- |
-| `POST /auth/register`, `/auth/login` | 10 per 15 min (configurable with `AUTH_RATE_LIMIT_MAX`) | IP      |
-| `POST /lists/:listId/invitations`    | 20 per 15 min                                           | user id |
+| Scope                                | Limit                                                                                        | Key     |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- | ------- |
+| `POST /auth/register`, `/auth/login` | 10 attempts per 15 min (`AUTH_RATE_LIMIT_MAX`)                                               | IP      |
+| `POST /auth/register`                | 5 successful registrations per hour (`REGISTER_RATE_LIMIT_MAX`); failed attempts don't count | IP      |
+| `POST /lists/:listId/invitations`    | 20 per 15 min                                                                                | user id |
 
 When a limit is exceeded the response is `429 TOO_MANY_REQUESTS`, with the standard `RateLimit` and `RateLimit-Policy` headers. The counters live in server memory, which is fine because the app runs as a single instance.
 
@@ -90,14 +91,22 @@ TMDB is called only for search, reviews, and adding a movie to a list (to refres
 
 ### Auth
 
-| Method | Path                 | Body                                              | Success                 | Errors                              |
-| ------ | -------------------- | ------------------------------------------------- | ----------------------- | ----------------------------------- |
-| POST   | `/api/auth/register` | `{ email, password (8–128), displayName (1–50) }` | `201 { user }` + cookie | 400, 409 `EMAIL_TAKEN`, 429         |
-| POST   | `/api/auth/login`    | `{ email, password }`                             | `200 { user }` + cookie | 400, 401 `INVALID_CREDENTIALS`, 429 |
-| POST   | `/api/auth/logout`   | none                                              | `204`, cookie cleared   |                                     |
-| GET    | `/api/auth/me`       | none                                              | `200 { user }`          | 401                                 |
+| Method | Path                       | Body                                                                   | Success                                    | Errors                                                    |
+| ------ | -------------------------- | ---------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------- |
+| GET    | `/api/auth/register-token` | none                                                                   | `200 { token }`, `Cache-Control: no-store` |                                                           |
+| POST   | `/api/auth/register`       | `{ email, password (8–128), displayName (1–50), formToken, website? }` | `201 { user }` + cookie                    | 400 incl. `REGISTRATION_REJECTED`, 409 `EMAIL_TAKEN`, 429 |
+| POST   | `/api/auth/login`          | `{ email, password }`                                                  | `200 { user }` + cookie                    | 400, 401 `INVALID_CREDENTIALS`, 429                       |
+| POST   | `/api/auth/logout`         | none                                                                   | `204`, cookie cleared                      |                                                           |
+| GET    | `/api/auth/me`             | none                                                                   | `200 { user }`                             | 401                                                       |
 
 `user` is `{ id, email, displayName }`. Emails are trimmed and lower-cased before they are stored or compared.
+
+**Bot protection on registration:**
+
+- `formToken` is the value from `GET /api/auth/register-token`: an HMAC-signed issue time, with nothing stored on the server.
+- Registration is accepted only between 2 seconds (`REGISTER_MIN_FILL_MS`) and 1 hour after the token was issued.
+- `website` is a honeypot that real users never see; it must be absent or empty.
+- Any failure returns the same `400 REGISTRATION_REJECTED`, so bots learn nothing. The specific reason is logged on the server.
 
 ### Lists
 
@@ -190,9 +199,11 @@ These examples target the Docker Compose app (`APP_ORIGIN=http://localhost:3000`
 API=http://localhost:3000/api
 C=(-sS -b cookies.txt -c cookies.txt -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json')
 
-# Register (starts a session)
+# Register (starts a session): get a form token, wait like a human (>= 2 s), submit
+TOKEN=$(curl "${C[@]}" "$API/auth/register-token" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+sleep 2
 curl "${C[@]}" -X POST "$API/auth/register" \
-  -d '{"email":"alex@example.com","password":"correct horse battery","displayName":"Alex"}'
+  -d "{\"email\":\"alex@example.com\",\"password\":\"correct horse battery\",\"displayName\":\"Alex\",\"formToken\":\"$TOKEN\"}"
 
 # The caller's lists ("My watchlist" is created on registration)
 LIST=$(curl "${C[@]}" "$API/lists" | node -pe 'JSON.parse(require("fs").readFileSync(0))[0].id')

@@ -14,6 +14,14 @@ const base = (message: string): Partial<Options> => ({
 export const createAuthRateLimiter = (limit = env.AUTH_RATE_LIMIT_MAX) =>
   rateLimit({ ...base('Too many attempts. Try again later.'), limit });
 
+export const createRegisterRateLimiter = (limit = env.REGISTER_RATE_LIMIT_MAX) =>
+  rateLimit({
+    ...base('Too many accounts created from this network. Try again later.'),
+    windowMs: 60 * 60 * 1000,
+    limit,
+    skipFailedRequests: true,
+  });
+
 export const DEFAULT_INVITE_RATE_LIMIT = 20;
 
 export const createInviteRateLimiter = (limit = DEFAULT_INVITE_RATE_LIMIT) =>
